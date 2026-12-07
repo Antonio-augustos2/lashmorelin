@@ -1,0 +1,705 @@
+/* ==========================================================================
+   Helena Morelin — Ambientação Sazonal Coesa (Halloween, Natal, Páscoa)
+   Escopado sob html[data-season="..."] mantendo legibilidade e responsividade.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. HALLOWEEN: Preto (#0F0C10), Laranja (#D96B27) e Dourado (#D4AF37)
+   -------------------------------------------------------------------------- */
+html[data-season="halloween"] {
+  --bg: #0f0c10;
+  --bg-elevated: #1a141d;
+  --bg-nude: #151018;
+  --bg-nude-deep: #221a26;
+
+  --ink: #faf4ec;
+  --ink-soft: #e2d6c8;
+  --ink-muted: #b7a799;
+
+  --primary: #d96b27;
+  --primary-dark: #b85316;
+  --primary-soft: rgba(217, 107, 39, 0.16);
+
+  --rose: #d4af37;
+  --rose-dark: #b58f24;
+  --rose-soft: rgba(212, 175, 55, 0.14);
+
+  --border: rgba(212, 175, 55, 0.22);
+  --border-strong: rgba(212, 175, 55, 0.42);
+  --shadow-soft: 0 14px 36px -14px rgba(0, 0, 0, 0.65);
+  --shadow-card: 0 24px 60px -22px rgba(0, 0, 0, 0.8);
+}
+
+html[data-season="halloween"] .seasonal-banner {
+  border-bottom: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+html[data-season="halloween"] .site-header {
+  background-color: rgba(15, 12, 16, 0.92);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.28);
+}
+
+html[data-season="halloween"] .nav-toggle span {
+  background-color: #faf4ec;
+}
+
+@media (max-width: 768px) {
+  html[data-season="halloween"] .site-nav {
+    background-color: rgba(15, 12, 16, 0.98);
+  }
+}
+
+html[data-season="halloween"] .hero {
+  background:
+    radial-gradient(circle at 82% 22%, rgba(217, 107, 39, 0.15), transparent 48%),
+    radial-gradient(circle at 12% 76%, rgba(212, 175, 55, 0.09), transparent 45%);
+}
+
+html[data-season="halloween"] .editorial-arch {
+  background: linear-gradient(160deg, #211926 0%, #140f17 100%);
+  border-color: rgba(212, 175, 55, 0.48);
+}
+
+html[data-season="halloween"] .service-card:hover,
+html[data-season="halloween"] .policy-card:hover {
+  border-color: #d4af37;
+  box-shadow: 0 14px 32px -14px rgba(217, 107, 39, 0.28);
+}
+
+html[data-season="halloween"] .tab-pill,
+html[data-season="halloween"] .cal-day,
+html[data-season="halloween"] .slot-btn.is-available,
+html[data-season="halloween"] .picker-item,
+html[data-season="halloween"] .form-field input,
+html[data-season="halloween"] .form-field textarea,
+html[data-season="halloween"] .coupon-input-row input,
+html[data-season="halloween"] .hours-list,
+html[data-season="halloween"] .checkout-summary,
+html[data-season="halloween"] .confirmation-details,
+html[data-season="halloween"] .calendar-card {
+  background-color: #211926;
+  color: #faf4ec;
+}
+
+html[data-season="halloween"] .slot-btn.is-reserved,
+html[data-season="halloween"] .slot-btn.is-unavailable {
+  background-color: #140f17;
+  color: #8c7d88;
+}
+
+html[data-season="halloween"] .slot-btn.is-available:hover,
+html[data-season="halloween"] .cal-day:hover:not(:disabled) {
+  background-color: rgba(217, 107, 39, 0.22);
+  border-color: #d96b27;
+}
+
+html[data-season="halloween"] .btn-outline {
+  color: #f3d27a;
+  border-color: #d4af37;
+}
+
+html[data-season="halloween"] .btn-outline:hover:not(:disabled) {
+  background-color: #d4af37;
+  color: #140f17;
+}
+
+html[data-season="halloween"] .gallery-face-back {
+  background: linear-gradient(160deg, #211926 0%, #140f17 100%);
+  border-color: rgba(212, 175, 55, 0.35);
+}
+
+html[data-season="halloween"] .lightbox-figure {
+  background-color: #1a141d;
+  border-color: rgba(212, 175, 55, 0.35);
+}
+
+html[data-season="halloween"] .hero-title em,
+html[data-season="halloween"] .section-title em,
+html[data-season="halloween"] .eyebrow {
+  color: #e6823e;
+}
+
+/* --------------------------------------------------------------------------
+   2. NATAL: Vermelho (#9E1B2B), Preto (#161316) e Branco (#FFFFFF)
+   -------------------------------------------------------------------------- */
+html[data-season="christmas"] {
+  --bg: #fcfafa;
+  --bg-elevated: #ffffff;
+  --bg-nude: #f6eff0;
+  --bg-nude-deep: #eadcdd;
+
+  --ink: #161316;
+  --ink-soft: #2e272b;
+  --ink-muted: #5c5056;
+
+  --primary: #9e1b2b;
+  --primary-dark: #7a121f;
+  --primary-soft: rgba(158, 27, 43, 0.11);
+
+  --rose: #161316;
+  --rose-dark: #000000;
+  --rose-soft: rgba(22, 19, 22, 0.08);
+
+  --season-pine: #1b4332;
+  --season-gold: #c9a25e;
+
+  --border: rgba(22, 19, 22, 0.12);
+  --border-strong: rgba(22, 19, 22, 0.28);
+}
+
+html[data-season="christmas"] .seasonal-banner {
+  border-bottom: 2px solid #9e1b2b;
+}
+
+html[data-season="christmas"] .site-header {
+  background-color: rgba(255, 255, 255, 0.95);
+  border-bottom: none;
+}
+
+html[data-season="christmas"] .site-header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #9e1b2b 25%, #c9a25e 50%, #1b4332 75%, transparent);
+  opacity: 0.78;
+}
+
+html[data-season="christmas"] .brand-logo-img {
+  border-color: rgba(201, 162, 94, 0.72);
+}
+
+html[data-season="christmas"] .hero {
+  background:
+    radial-gradient(circle at 14% 48%, rgba(27, 67, 50, 0.11), transparent 44%),
+    radial-gradient(circle at 82% 18%, rgba(158, 27, 43, 0.08), transparent 46%),
+    radial-gradient(circle at 22% 82%, rgba(201, 162, 94, 0.08), transparent 42%);
+}
+
+html[data-season="christmas"] .hero-ambient-crest {
+  display: none;
+}
+
+html[data-season="christmas"] .hero-content {
+  text-shadow: 0 1px 14px rgba(252, 250, 250, 0.92);
+}
+
+html[data-season="christmas"] .editorial-arch {
+  border-color: rgba(201, 162, 94, 0.65);
+  background: linear-gradient(160deg, #ffffff 0%, #f5ecee 100%);
+}
+
+html[data-season="christmas"] .service-card:hover,
+html[data-season="christmas"] .policy-card:hover {
+  border-color: #9e1b2b;
+  box-shadow: 0 14px 30px -14px rgba(158, 27, 43, 0.22), 0 0 0 1px rgba(201, 162, 94, 0.28);
+}
+
+html[data-season="christmas"] .btn-primary {
+  box-shadow: 0 10px 24px -12px rgba(158, 27, 43, 0.5);
+}
+
+html[data-season="christmas"] .season-section-divider svg {
+  width: 136px;
+}
+
+/* Árvore de Natal realista em tamanho amplo no lado esquerdo da Hero */
+.hero-christmas-tree {
+  position: absolute;
+  left: max(-24px, calc(50% - 750px));
+  bottom: -6px;
+  width: clamp(290px, 27vw, 390px);
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.44;
+}
+
+.hero-christmas-tree.density-low {
+  opacity: 0.3;
+}
+
+.hero-christmas-tree svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.hero-christmas-tree:not(.is-static) .tree-twinkle-a {
+  animation: hmTreeTwinkle 3.8s ease-in-out infinite;
+}
+
+.hero-christmas-tree:not(.is-static) .tree-twinkle-b {
+  animation: hmTreeTwinkle 4.6s ease-in-out 1.4s infinite;
+}
+
+.hero-christmas-tree:not(.is-static) .tree-star-topper {
+  animation: hmTreeStarGlow 5.2s ease-in-out infinite;
+}
+
+@keyframes hmTreeTwinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes hmTreeStarGlow {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; }
+}
+
+@media (max-width: 1199px) {
+  .hero-christmas-tree {
+    left: -42px;
+    width: 265px;
+    opacity: 0.28;
+  }
+}
+
+html[data-season="christmas"] .site-footer {
+  background-color: #161316;
+  color: #ffffff;
+  border-top: 2px solid #9e1b2b;
+  position: relative;
+}
+
+.footer-christmas-flourish {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.15rem;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+html[data-season="christmas"] .site-footer .footer-copy,
+html[data-season="christmas"] .site-footer .footer-links {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+html[data-season="christmas"] .site-footer .footer-admin-link {
+  color: #f4a4ad;
+}
+
+/* --------------------------------------------------------------------------
+   3. PÁSCOA: Azul (#2F649C), Branco (#FFFFFF) e Detalhes Laranjas (#E07A38)
+   -------------------------------------------------------------------------- */
+html[data-season="easter"] {
+  --bg: #f8fbff;
+  --bg-elevated: #ffffff;
+  --bg-nude: #edf4fc;
+  --bg-nude-deep: #dce9f8;
+
+  --ink: #1b2a41;
+  --ink-soft: #334866;
+  --ink-muted: #586d8a;
+
+  --primary: #2f649c;
+  --primary-dark: #214a78;
+  --primary-soft: rgba(47, 100, 156, 0.12);
+
+  --rose: #e07a38;
+  --rose-dark: #bf5f22;
+  --rose-soft: rgba(224, 122, 56, 0.14);
+
+  --border: rgba(47, 100, 156, 0.14);
+  --border-strong: rgba(47, 100, 156, 0.28);
+}
+
+html[data-season="easter"] .seasonal-banner {
+  border-bottom: 2px solid #e07a38;
+}
+
+html[data-season="easter"] .site-header {
+  background-color: rgba(248, 251, 255, 0.93);
+  border-bottom: 1.5px solid rgba(47, 100, 156, 0.22);
+}
+
+html[data-season="easter"] .hero {
+  background:
+    radial-gradient(circle at 82% 20%, rgba(47, 100, 156, 0.1), transparent 46%),
+    radial-gradient(circle at 14% 78%, rgba(224, 122, 56, 0.08), transparent 42%);
+}
+
+html[data-season="easter"] .editorial-arch {
+  border-color: rgba(224, 122, 56, 0.45);
+  background: linear-gradient(160deg, #ffffff 0%, #e7f0fb 100%);
+}
+
+html[data-season="easter"] .service-card:hover,
+html[data-season="easter"] .policy-card:hover {
+  border-color: #2f649c;
+  box-shadow: 0 14px 30px -14px rgba(47, 100, 156, 0.22);
+}
+
+html[data-season="easter"] .service-badge,
+html[data-season="easter"] .policy-badge {
+  background-color: rgba(224, 122, 56, 0.15);
+  color: #b55218;
+}
+
+html[data-season="easter"] .site-footer {
+  border-top: 2px solid rgba(224, 122, 56, 0.55);
+}
+
+/* --------------------------------------------------------------------------
+   4. FESTA JUNINA & PERSONALIZADO
+   -------------------------------------------------------------------------- */
+html[data-season="june"] {
+  --primary: #b44d2b;
+  --primary-dark: #8c371c;
+  --primary-soft: rgba(180, 77, 43, 0.12);
+  --rose: #d49a3a;
+  --rose-dark: #ad7924;
+  --rose-soft: rgba(212, 154, 58, 0.15);
+}
+
+/* --------------------------------------------------------------------------
+   5. Elementos Ambientais Compartilhados (Header, Hero, Divisores, Cards)
+   -------------------------------------------------------------------------- */
+.site-header {
+  position: sticky;
+  transition: box-shadow 0.3s var(--ease), border-color 0.3s var(--ease);
+}
+
+.seasonal-banner .seasonal-badge {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.hero {
+  position: relative;
+}
+
+.hero-ambient-crest {
+  position: absolute;
+  top: 1.5rem;
+  left: max(1rem, calc(50% - 620px));
+  pointer-events: none;
+  opacity: 0.42;
+  z-index: 0;
+}
+
+.hero-grid {
+  position: relative;
+  z-index: 1;
+}
+
+.season-section-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-block: 0.5rem 2.25rem;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.season-section-divider::before,
+.season-section-divider::after {
+  content: "";
+  height: 1px;
+  width: min(120px, 24vw);
+  background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+}
+
+.season-section-divider svg {
+  width: 34px;
+  height: auto;
+}
+
+/* Barra de Prévia Administrativa */
+.preview-admin-bar {
+  background-color: #2b1f30;
+  color: #ffffff;
+  padding-block: 0.5rem;
+  font-size: 0.84rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.preview-admin-bar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.preview-pill {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background-color: #d49a3a;
+  color: #241910;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.preview-back-link {
+  padding: 0.25rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.preview-back-link:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Ornamentos Seguros nos Cards do Portfólio */
+.gallery-card-ornament {
+  position: absolute;
+  top: -12px;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  width: clamp(36px, 14%, 52px);
+  height: auto;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
+  transition: opacity 0.25s ease, transform 0.35s var(--ease);
+}
+
+.gallery-card-ornament.pos-top-left {
+  left: 10px;
+  transform: rotate(-8deg);
+}
+
+.gallery-card-ornament.pos-top-right {
+  right: 10px;
+  transform: rotate(8deg);
+}
+
+.gallery-flip-card:hover .gallery-card-ornament.pos-top-left {
+  transform: rotate(-4deg) translateY(-2px);
+}
+
+.gallery-flip-card:hover .gallery-card-ornament.pos-top-right {
+  transform: rotate(4deg) translateY(-2px);
+}
+
+.gallery-card-ornament svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.gallery-flip-card.is-flipped .gallery-card-ornament {
+  opacity: 0;
+}
+
+.hero-season-accent {
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  z-index: 5;
+  pointer-events: none;
+  width: 50px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.24));
+}
+
+/* ==========================================================================
+   6. Camada de Animações Sazonais (Non-blocking, GPU-friendly)
+   ========================================================================== */
+.seasonal-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.seasonal-fx-layer[data-seasonal-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+/* Natal: Flocos em duas profundidades + cintilação suave */
+.season-flake-wrap {
+  position: absolute;
+  top: -40px;
+  color: #ffffff;
+  filter: drop-shadow(0 1px 3px rgba(22, 19, 22, 0.28));
+  will-change: transform, opacity;
+  animation: hmSnowFall var(--fall-dur, 14s) linear var(--fall-delay, 0s) infinite;
+}
+
+.season-flake-wrap.is-far {
+  filter: blur(0.4px);
+}
+
+@keyframes hmSnowFall {
+  0% {
+    transform: translate3d(0, -40px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--flake-opacity, 0.78);
+  }
+  50% {
+    transform: translate3d(var(--sway-x, 22px), 52vh, 0) rotate(120deg);
+  }
+  90% {
+    opacity: var(--flake-opacity, 0.78);
+  }
+  100% {
+    transform: translate3d(calc(var(--sway-x, 22px) * -0.5), 106vh, 0) rotate(240deg);
+    opacity: 0;
+  }
+}
+
+/* Partículas / Brilhos ambientes suaves (Halloween dourado, Natal cristal, Páscoa pétalas) */
+.season-ambient-mote {
+  position: absolute;
+  will-change: transform, opacity;
+  animation: hmAmbientFloat var(--mote-dur, 10s) ease-in-out var(--mote-delay, 0s) infinite;
+}
+
+@keyframes hmAmbientFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.14;
+  }
+  50% {
+    transform: translate3d(var(--mote-dx, 14px), var(--mote-dy, -24px), 0) scale(1.1);
+    opacity: var(--mote-max-op, 0.55);
+  }
+}
+
+/* Páscoa: Coelhinho com movimento suave + orelhinha articulada */
+.season-bunny-runner {
+  position: absolute;
+  bottom: 14px;
+  left: -120px;
+  width: 82px;
+  will-change: transform, opacity;
+  animation: hmBunnyHop 8.5s cubic-bezier(0.35, 0, 0.25, 1) forwards;
+}
+
+.season-bunny-runner .bunny-ear-group {
+  transform-origin: 78px 28px;
+  animation: hmEarTwitch 1.4s ease-in-out infinite;
+}
+
+@keyframes hmEarTwitch {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-6deg); }
+}
+
+@keyframes hmBunnyHop {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.94;
+  }
+  20% {
+    transform: translate3d(22vw, -16px, 0);
+  }
+  35% {
+    transform: translate3d(38vw, 0, 0);
+  }
+  50% {
+    transform: translate3d(56vw, -18px, 0);
+  }
+  68% {
+    transform: translate3d(76vw, 0, 0);
+  }
+  88% {
+    opacity: 0.94;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 160px), -8px, 0);
+    opacity: 0;
+  }
+}
+
+/* Halloween: Morcegos com batimento real de asas */
+.season-bat-flyer {
+  position: absolute;
+  top: var(--bat-top, 6rem);
+  left: -96px;
+  width: 52px;
+  will-change: transform, opacity;
+  animation: hmBatGlide var(--bat-dur, 9s) ease-in-out forwards;
+}
+
+.season-bat-flyer .bat-wing-l {
+  transform-origin: 40px 20px;
+  animation: hmWingFlapL 0.48s ease-in-out infinite alternate;
+}
+
+.season-bat-flyer .bat-wing-r {
+  transform-origin: 44px 20px;
+  animation: hmWingFlapR 0.48s ease-in-out infinite alternate;
+}
+
+@keyframes hmWingFlapL {
+  from { transform: rotate(6deg) scaleY(1); }
+  to { transform: rotate(-16deg) scaleY(0.76); }
+}
+
+@keyframes hmWingFlapR {
+  from { transform: rotate(-6deg) scaleY(1); }
+  to { transform: rotate(16deg) scaleY(0.76); }
+}
+
+@keyframes hmBatGlide {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.92);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  38% {
+    transform: translate3d(36vw, -22px, 0) scale(1);
+  }
+  70% {
+    transform: translate3d(70vw, 14px, 0) scale(0.96);
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 140px), -12px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-ambient-crest {
+    display: none;
+  }
+
+  .hero-christmas-tree {
+    left: -34px;
+    bottom: 0;
+    width: 190px;
+    opacity: 0.16;
+  }
+
+  .gallery-card-ornament {
+    width: clamp(32px, 12%, 42px);
+    top: -9px;
+  }
+
+  .season-bunny-runner {
+    width: 64px;
+    bottom: 8px;
+  }
+
+  .season-bat-flyer {
+    width: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-fx-layer {
+    display: none !important;
+  }
+  .season-svg * {
+    animation: none !important;
+  }
+}

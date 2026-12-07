@@ -1,0 +1,29 @@
+Options -Indexes
+DirectoryIndex index.php index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Bloquear acesso direto a arquivos sensíveis e diretórios internos
+  RewriteRule ^\.env - [F,L]
+  RewriteRule ^(config|includes|database)/ - [F,L]
+
+  # Rota limpa /admin -> admin.php
+  RewriteRule ^admin/?$ admin.php [L,QSA]
+</IfModule>
+
+<FilesMatch "^\.(env|htaccess|gitignore)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
