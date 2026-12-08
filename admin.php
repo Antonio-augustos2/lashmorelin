@@ -115,6 +115,8 @@ if ($admin !== null && $pdo instanceof PDO) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="<?= htmlspecialchars($appBaseHref, ENT_QUOTES, 'UTF-8') ?>" />
   <title>Painel Administrativo | Helena Morelin</title>
+  <link rel="icon" type="image/png" href="assets/images/lashfavicon.png" />
+  <link rel="apple-touch-icon" href="assets/images/lashfavicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />

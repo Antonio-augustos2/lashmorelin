@@ -116,6 +116,8 @@ if ($activeTheme !== null) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Helena Morelin — Lash Designer & Estética do Olhar em Ourinhos-SP. Extensão de cílios, design de sobrancelhas e agendamento online em tempo real." />
   <title>Helena Morelin | Lash Designer &amp; Estética do Olhar</title>
+  <link rel="icon" type="image/png" href="assets/images/lashfavicon.png" />
+  <link rel="apple-touch-icon" href="assets/images/lashfavicon.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
