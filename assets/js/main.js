@@ -5,7 +5,10 @@
     studioAddress: "Rua Manoel Vieira Júnior, 922 - Jardim Europa, Ourinhos - SP",
     today: new Date().toISOString().slice(0, 10),
     dbReady: true,
+    depositPercent: 20,
   };
+
+  const depositRate = (Number(bootstrap.depositPercent) || 20) / 100;
 
   const state = {
     services: Array.isArray(bootstrap.services) ? bootstrap.services : [],
@@ -18,6 +21,9 @@
     selectedTime: null,
     availability: null,
     pollTimer: null,
+    pixPollTimer: null,
+    pixCountdownTimer: null,
+    activePixBooking: null,
     confirmedBooking: null,
     appliedCoupon: null,
     pendingIdempotencyKey: null,
@@ -92,6 +98,18 @@
       },
       { duration: 0, price: 0 }
     );
+  }
+
+  function calculateDepositBreakdown(totalPrice) {
+    const totalCents = Math.max(0, Math.round(Number(totalPrice || 0) * 100));
+    const depositCents = Math.round(totalCents * depositRate);
+    const remainingCents = totalCents - depositCents;
+
+    return {
+      totalPrice: totalCents / 100,
+      depositAmount: depositCents / 100,
+      remainingAmount: remainingCents / 100,
+    };
   }
 
   function showAlert(message, type = "error") {
@@ -391,6 +409,22 @@
         ? `${chosen.length} serviço(s) • ${formatDuration(totals.duration)} • ${formatCurrency(totals.price)}`
         : "";
     }
+
+    const effectiveTotal = state.appliedCoupon
+      ? Number(state.appliedCoupon.total_price)
+      : totals.price;
+    const calculatedBreakdown = calculateDepositBreakdown(effectiveTotal);
+    const depositAmount = state.appliedCoupon && state.appliedCoupon.deposit_amount !== undefined
+      ? Number(state.appliedCoupon.deposit_amount)
+      : calculatedBreakdown.depositAmount;
+    const remainingAmount = state.appliedCoupon && state.appliedCoupon.remaining_amount !== undefined
+      ? Number(state.appliedCoupon.remaining_amount)
+      : calculatedBreakdown.remainingAmount;
+
+    const formDepositHighlight = document.getElementById("form-deposit-highlight");
+    const formRemainingHighlight = document.getElementById("form-remaining-highlight");
+    if (formDepositHighlight) formDepositHighlight.textContent = formatCurrency(depositAmount);
+    if (formRemainingHighlight) formRemainingHighlight.textContent = formatCurrency(remainingAmount);
 
     syncStepperHeader();
   }
@@ -760,6 +794,10 @@
     const couponLabelEl = document.getElementById("checkout-coupon-label");
     const discountEl = document.getElementById("checkout-discount");
     const priceEl = document.getElementById("checkout-price");
+    const depositEl = document.getElementById("checkout-deposit");
+    const remainingEl = document.getElementById("checkout-remaining");
+    const formDepositHighlight = document.getElementById("form-deposit-highlight");
+    const formRemainingHighlight = document.getElementById("form-remaining-highlight");
 
     if (listEl) {
       listEl.innerHTML = chosen
@@ -781,14 +819,291 @@
     if (durEl) durEl.textContent = formatDuration(totals.duration);
     if (subtotalEl) subtotalEl.textContent = formatCurrency(totals.price);
 
+    let effectiveTotal = totals.price;
+    let depositAmount = null;
+    let remainingAmount = null;
+
     if (state.appliedCoupon) {
       if (discountRow) discountRow.hidden = false;
       if (couponLabelEl) couponLabelEl.textContent = state.appliedCoupon.code;
       if (discountEl) discountEl.textContent = `- ${formatCurrency(state.appliedCoupon.discount_amount)}`;
-      if (priceEl) priceEl.textContent = formatCurrency(state.appliedCoupon.total_price);
-    } else {
-      if (discountRow) discountRow.hidden = true;
-      if (priceEl) priceEl.textContent = formatCurrency(totals.price);
+      effectiveTotal = Number(state.appliedCoupon.total_price);
+      depositAmount = state.appliedCoupon.deposit_amount !== undefined
+        ? Number(state.appliedCoupon.deposit_amount)
+        : null;
+      remainingAmount = state.appliedCoupon.remaining_amount !== undefined
+        ? Number(state.appliedCoupon.remaining_amount)
+        : null;
+    } else if (discountRow) {
+      discountRow.hidden = true;
+    }
+
+    if (depositAmount === null || remainingAmount === null) {
+      const calculatedBreakdown = calculateDepositBreakdown(effectiveTotal);
+      depositAmount = calculatedBreakdown.depositAmount;
+      remainingAmount = calculatedBreakdown.remainingAmount;
+    }
+
+    if (priceEl) priceEl.textContent = formatCurrency(effectiveTotal);
+    if (depositEl) depositEl.textContent = formatCurrency(depositAmount);
+    if (remainingEl) remainingEl.textContent = formatCurrency(remainingAmount);
+    if (formDepositHighlight) formDepositHighlight.textContent = formatCurrency(depositAmount);
+    if (formRemainingHighlight) formRemainingHighlight.textContent = formatCurrency(remainingAmount);
+  }
+
+  function stopPixTimers() {
+    if (state.pixPollTimer) {
+      clearInterval(state.pixPollTimer);
+      state.pixPollTimer = null;
+    }
+    if (state.pixCountdownTimer) {
+      clearInterval(state.pixCountdownTimer);
+      state.pixCountdownTimer = null;
+    }
+  }
+
+  function formatCountdownSeconds(totalSec) {
+    const sec = Math.max(0, Math.floor(Number(totalSec || 0)));
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+
+  function setPixViewState(statusKey, messageText, remainingSeconds = 0, qrData = null) {
+    const banner = document.getElementById("pix-status-banner");
+    const activeWrap = document.getElementById("pix-active-qr-wrap");
+    const expiredBox = document.getElementById("pix-expired-actions");
+    const countdownEl = document.getElementById("pix-countdown");
+    const qrImg = document.getElementById("pix-qrcode-img");
+    const qrFallback = document.getElementById("pix-qrcode-fallback");
+    const copyInput = document.getElementById("pix-copy-paste");
+
+    if (banner) {
+      banner.textContent = messageText;
+      banner.className = `pix-status-banner ${
+        statusKey === "paid"
+          ? "is-paid"
+          : statusKey === "expired" || statusKey === "cancelled"
+          ? "is-expired"
+          : "is-waiting"
+      }`;
+    }
+
+    if (countdownEl) {
+      countdownEl.textContent = statusKey === "pending"
+        ? formatCountdownSeconds(remainingSeconds)
+        : statusKey === "paid"
+        ? "Confirmado"
+        : "Expirado";
+    }
+
+    const showQr = statusKey === "pending" && remainingSeconds > 0 && qrData && qrData.qr_code_text;
+    if (activeWrap) activeWrap.hidden = !showQr;
+    if (expiredBox) expiredBox.hidden = !(statusKey === "expired" || statusKey === "cancelled");
+
+    if (showQr) {
+      if (copyInput) copyInput.value = qrData.qr_code_text || "";
+      if (qrImg && qrFallback) {
+        if (qrData.qr_code_image) {
+          qrImg.src = qrData.qr_code_image;
+          qrImg.hidden = false;
+          qrFallback.hidden = true;
+        } else {
+          qrImg.removeAttribute("src");
+          qrImg.hidden = true;
+          qrFallback.hidden = false;
+        }
+      }
+    } else if (copyInput) {
+      copyInput.value = "";
+    }
+  }
+
+  function enterOnlinePixScreen(booking) {
+    stopPixTimers();
+
+    const formView = document.getElementById("step4-form-view");
+    const pixView = document.getElementById("step4-pix-view");
+    const successView = document.getElementById("step4-success-view");
+    const codeEl = document.getElementById("pix-booking-code");
+    const amountEl = document.getElementById("pix-amount-value");
+    const totalEl = document.getElementById("pix-total-value");
+    const remainingEl = document.getElementById("pix-remaining-value");
+    const copyFeedback = document.getElementById("pix-copy-feedback");
+
+    if (formView) formView.hidden = true;
+    if (successView) successView.hidden = true;
+    if (pixView) pixView.hidden = false;
+    if (copyFeedback) copyFeedback.textContent = "";
+
+    const payment = booking.payment || {};
+    const depositVal = Number(booking.deposit_amount ?? payment.amount ?? 0);
+    const remainingVal = Number(booking.remaining_amount ?? Math.max(0, Number(booking.total_price || 0) - depositVal));
+    state.activePixBooking = {
+      booking,
+      bookingCode: booking.booking_code,
+      paymentToken: payment.payment_token || "",
+      remainingSeconds: Number(payment.remaining_seconds || (bootstrap.pixExpirationMinutes || 15) * 60),
+    };
+
+    if (codeEl) codeEl.textContent = booking.booking_code;
+    if (amountEl) amountEl.textContent = formatCurrency(depositVal);
+    if (totalEl) totalEl.textContent = formatCurrency(booking.total_price);
+    if (remainingEl) remainingEl.textContent = formatCurrency(remainingVal);
+
+    setPixViewState(
+      "pending",
+      "Aguardando confirmação do pagamento do sinal...",
+      state.activePixBooking.remainingSeconds,
+      {
+        qr_code_text: payment.qr_code_text,
+        qr_code_image: payment.qr_code_image,
+      }
+    );
+
+    syncStepperHeader();
+
+    state.pixCountdownTimer = window.setInterval(() => {
+      if (!state.activePixBooking) return;
+      if (state.activePixBooking.remainingSeconds > 0) {
+        state.activePixBooking.remainingSeconds -= 1;
+        const countdownEl = document.getElementById("pix-countdown");
+        if (countdownEl) {
+          countdownEl.textContent = formatCountdownSeconds(state.activePixBooking.remainingSeconds);
+        }
+      } else {
+        pollPixPaymentStatus();
+      }
+    }, 1000);
+
+    state.pixPollTimer = window.setInterval(() => {
+      if (!document.hidden && state.activePixBooking) {
+        pollPixPaymentStatus();
+      }
+    }, 4000);
+  }
+
+  async function pollPixPaymentStatus() {
+    if (!state.activePixBooking) return;
+    const { bookingCode, paymentToken, booking } = state.activePixBooking;
+    if (!bookingCode || !paymentToken) return;
+
+    try {
+      const url = `api/payments/status.php?booking_code=${encodeURIComponent(bookingCode)}`;
+      const res = await fetch(url, {
+        cache: "no-store",
+        headers: { "X-Payment-Token": paymentToken },
+      });
+      if (!res.ok) return;
+
+      const data = await res.json();
+      state.activePixBooking.remainingSeconds = Number(data.remaining_seconds || 0);
+
+      if ((data.deposit_status === "paid" || data.payment_status === "paid") && data.booking_status === "confirmed") {
+        stopPixTimers();
+        setPixViewState("paid", "Seu sinal foi recebido e seu agendamento está confirmado!", 0, null);
+
+        booking.status = "confirmed";
+        booking.status_label = data.booking_status_label || "Confirmado";
+        booking.deposit_status = "paid";
+        booking.balance_status = data.balance_status || "pending";
+        booking.deposit_amount = data.deposit_amount ?? booking.deposit_amount;
+        booking.remaining_amount = data.remaining_amount ?? booking.remaining_amount;
+        state.confirmedBooking = booking;
+        state.activePixBooking = null;
+
+        renderConfirmationSuccess(booking, "Seu sinal foi recebido e seu agendamento está confirmado!");
+        return;
+      }
+
+      if (data.payment_status === "expired" || data.payment_status === "cancelled" || data.booking_status === "cancelled") {
+        stopPixTimers();
+        const isAdminCancel = data.cancelled_reason === "admin";
+        const msg = isAdminCancel
+          ? "Este agendamento foi cancelado pela administração."
+          : "O prazo de pagamento do sinal via Pix expirou e o horário foi liberado na agenda.";
+        setPixViewState(data.payment_status, msg, 0, null);
+        const retryBtn = document.getElementById("btn-retry-pix");
+        if (retryBtn) retryBtn.hidden = !data.can_retry;
+        return;
+      }
+
+      setPixViewState(
+        "pending",
+        "Aguardando confirmação do pagamento do sinal...",
+        state.activePixBooking.remainingSeconds,
+        {
+          qr_code_text: data.qr_code_text,
+          qr_code_image: data.qr_code_image,
+        }
+      );
+    } catch (_) {
+      // Mantém última visualização segura e tenta no próximo ciclo
+    }
+  }
+
+  async function handleRetryPix() {
+    if (!state.activePixBooking) return;
+    const retryBtn = document.getElementById("btn-retry-pix");
+    const { bookingCode, paymentToken, booking } = state.activePixBooking;
+    if (!bookingCode || !paymentToken) return;
+
+    if (retryBtn) {
+      retryBtn.disabled = true;
+      retryBtn.textContent = "Gerando novo Pix...";
+    }
+    showAlert("");
+
+    try {
+      const res = await fetch("api/payments/retry.php", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Payment-Token": paymentToken,
+        },
+        body: JSON.stringify({ booking_code: bookingCode }),
+      });
+      const data = await res.json();
+
+      if (res.status === 409) {
+        stopPixTimers();
+        state.activePixBooking = null;
+        state.confirmedBooking = null;
+        state.selectedTime = null;
+        document.getElementById("step4-pix-view").hidden = true;
+        document.getElementById("step4-form-view").hidden = false;
+        goToStep(3, true);
+        showAlert(data.error || "Este horário acabou de ser reservado por outra cliente. Escolha um novo horário.", "warning");
+        await loadDaySlots();
+        return;
+      }
+
+      if (!res.ok) {
+        showAlert(data.error || "Não foi possível gerar novo código Pix.");
+        return;
+      }
+
+      booking.payment = {
+        ...(booking.payment || {}),
+        ...(data.payment || {}),
+        payment_token: paymentToken,
+      };
+      enterOnlinePixScreen(booking);
+    } catch (_) {
+      showAlert("Erro de conexão ao gerar novo código Pix. Tente novamente.");
+    } finally {
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.textContent = "Gerar novo Pix para este horário";
+      }
+    }
+  }
+
+  function syncDepositConsentState() {
+    const noRefundCheck = document.getElementById("deposit-no-refund-check");
+    const submitBtn = document.getElementById("btn-submit-booking");
+    if (submitBtn) {
+      submitBtn.disabled = !Boolean(noRefundCheck?.checked);
     }
   }
 
@@ -799,6 +1114,7 @@
     const nameInput = document.getElementById("client-name");
     const phoneInput = document.getElementById("client-whatsapp");
     const notesInput = document.getElementById("client-notes");
+    const noRefundCheck = document.getElementById("deposit-no-refund-check");
     const submitBtn = document.getElementById("btn-submit-booking");
 
     const clientName = (nameInput?.value || "").trim();
@@ -818,12 +1134,18 @@
       return;
     }
 
+    if (!noRefundCheck?.checked) {
+      showAlert("Confirme que está ciente do sinal obrigatório de 20% via Pix sem estorno em caso de cancelamento.");
+      noRefundCheck?.focus();
+      return;
+    }
+
     if (!state.pendingIdempotencyKey) {
       state.pendingIdempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     }
 
     submitBtn.disabled = true;
-    submitBtn.textContent = "Validando e reservando...";
+    submitBtn.textContent = "Reservando e gerando Pix do sinal...";
 
     try {
       const res = await fetch("api/bookings.php", {
@@ -837,6 +1159,7 @@
           client_whatsapp: clientWhatsapp,
           notes,
           coupon_code: state.appliedCoupon ? state.appliedCoupon.code : "",
+          no_refund_acknowledged: Boolean(noRefundCheck?.checked),
           idempotency_key: state.pendingIdempotencyKey,
         }),
       });
@@ -844,7 +1167,6 @@
       const data = await res.json();
 
       if (res.status === 409) {
-        // Preserva nome, WhatsApp, observações e cupom já preenchidos e volta para escolher outro horário!
         state.selectedTime = null;
         state.pendingIdempotencyKey = null;
         goToStep(3, true);
@@ -857,35 +1179,46 @@
       }
 
       if (!res.ok) {
-        showAlert(data.error || "Não foi possível confirmar o agendamento.");
+        showAlert(data.error || "Não foi possível gerar o Pix do sinal.");
         return;
       }
 
-      state.confirmedBooking = data.booking;
-      renderConfirmationSuccess(data.booking);
+      const booking = data.booking;
+      state.confirmedBooking = booking;
+      enterOnlinePixScreen(booking);
     } catch (_) {
       showAlert("Erro de conexão ao salvar seu agendamento. Tente novamente.");
     } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = "Confirmar Agendamento";
+      syncDepositConsentState();
+      submitBtn.textContent = `Gerar Pix do Sinal (${Math.round(depositRate * 100)}%)`;
     }
   }
 
-  function renderConfirmationSuccess(booking) {
+  function renderConfirmationSuccess(booking, customPaymentBanner = "") {
+    stopPixTimers();
+
     const formView = document.getElementById("step4-form-view");
+    const pixView = document.getElementById("step4-pix-view");
     const successView = document.getElementById("step4-success-view");
     const firstNameEl = document.getElementById("confirm-client-first");
     const codeEl = document.getElementById("confirm-code");
+    const payMsgEl = document.getElementById("confirm-payment-message");
     const detailsBox = document.getElementById("confirm-details-box");
     const waBtn = document.getElementById("btn-whatsapp-confirm");
     const gcalBtn = document.getElementById("btn-google-calendar");
 
     if (formView) formView.hidden = true;
+    if (pixView) pixView.hidden = true;
     if (successView) successView.hidden = false;
 
     const firstName = booking.client_name.split(" ")[0];
     if (firstNameEl) firstNameEl.textContent = firstName;
     if (codeEl) codeEl.textContent = booking.booking_code;
+
+    if (payMsgEl) {
+      payMsgEl.textContent = customPaymentBanner || "Seu sinal foi recebido e seu agendamento está confirmado!";
+      payMsgEl.hidden = false;
+    }
 
     const serviceNames = booking.services.map((s) => s.name).join(" + ");
 
@@ -894,13 +1227,19 @@
          <div><strong>Desconto (${escapeHtml(booking.coupon_code)}):</strong> - ${formatCurrency(booking.discount_amount)}</div>`
       : "";
 
+    const depositPaid = Number(booking.deposit_amount ?? 0);
+    const remainingDue = Number(booking.remaining_amount ?? Math.max(0, Number(booking.total_price || 0) - depositPaid));
+
     if (detailsBox) {
       detailsBox.innerHTML = `
+        <div><strong>Status do agendamento:</strong> Confirmado</div>
         <div><strong>Serviço(s):</strong> ${escapeHtml(serviceNames)}</div>
         <div><strong>Data:</strong> ${escapeHtml(formatLongDateBr(booking.date))}</div>
         <div><strong>Horário:</strong> ${escapeHtml(booking.start_time)} às ${escapeHtml(booking.end_time)} (${formatDuration(booking.total_duration_minutes)})</div>
         ${discountLine}
         <div><strong>Valor total:</strong> ${formatCurrency(booking.total_price)}</div>
+        <div><strong>Sinal pago (20% Pix):</strong> ${formatCurrency(depositPaid)}</div>
+        <div><strong>Saldo restante no atendimento (80%):</strong> ${formatCurrency(remainingDue)} (Pendente)</div>
         <div><strong>Endereço:</strong> ${escapeHtml(booking.studio_address)}</div>
       `;
     }
@@ -914,7 +1253,9 @@
       `*Data:* ${formatDateBr(booking.date)}`,
       `*Horário:* ${booking.start_time} às ${booking.end_time}`,
       booking.coupon_code ? `*Cupom:* ${booking.coupon_code} (-${formatCurrency(booking.discount_amount)})` : null,
-      `*Valor:* ${formatCurrency(booking.total_price)}`,
+      `*Valor total:* ${formatCurrency(booking.total_price)}`,
+      `*Sinal pago (20% Pix):* ${formatCurrency(depositPaid)}`,
+      `*Saldo restante (no atendimento):* ${formatCurrency(remainingDue)}`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -1038,13 +1379,45 @@
     document.getElementById("btn-remove-coupon")?.addEventListener("click", clearCoupon);
 
     document.getElementById("booking-confirm-form")?.addEventListener("submit", handleBookingSubmit);
+    document.getElementById("deposit-no-refund-check")?.addEventListener("change", syncDepositConsentState);
+    syncDepositConsentState();
     applyPhoneMask(document.getElementById("client-whatsapp"));
 
-    document.getElementById("btn-download-ics")?.addEventListener("click", () => {
-      if (state.confirmedBooking) downloadIcsFile(state.confirmedBooking);
+    document.getElementById("btn-copy-pix-code")?.addEventListener("click", async () => {
+      const codeInput = document.getElementById("pix-copy-paste");
+      const feedback = document.getElementById("pix-copy-feedback");
+      const val = (codeInput?.value || "").trim();
+      if (!val) return;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(val);
+        } else {
+          codeInput.focus();
+          codeInput.select();
+          document.execCommand("copy");
+        }
+        if (feedback) feedback.textContent = "Código Pix copiado!";
+      } catch (_) {
+        if (feedback) feedback.textContent = "Selecione e copie o código acima manualmente.";
+      }
     });
 
-    document.getElementById("btn-new-booking")?.addEventListener("click", () => {
+    document.getElementById("btn-retry-pix")?.addEventListener("click", handleRetryPix);
+
+    document.getElementById("btn-pix-choose-another-time")?.addEventListener("click", () => {
+      stopPixTimers();
+      state.activePixBooking = null;
+      state.confirmedBooking = null;
+      state.selectedTime = null;
+      state.pendingIdempotencyKey = null;
+      document.getElementById("step4-pix-view").hidden = true;
+      document.getElementById("step4-form-view").hidden = false;
+      goToStep(3);
+    });
+
+    const resetBookingFlow = () => {
+      stopPixTimers();
+      state.activePixBooking = null;
       state.confirmedBooking = null;
       state.selectedServiceIds.clear();
       state.selectedDate = null;
@@ -1052,15 +1425,32 @@
       state.pendingIdempotencyKey = null;
       clearCoupon();
       document.getElementById("booking-confirm-form")?.reset();
+      syncDepositConsentState();
       document.getElementById("step4-form-view").hidden = false;
+      document.getElementById("step4-pix-view").hidden = true;
       document.getElementById("step4-success-view").hidden = true;
       renderServicePickers();
       updateSummaryUI();
       goToStep(1);
+    };
+
+    document.getElementById("btn-cancel-pix-view")?.addEventListener("click", resetBookingFlow);
+
+    document.getElementById("btn-download-ics")?.addEventListener("click", () => {
+      if (state.confirmedBooking) downloadIcsFile(state.confirmedBooking);
+    });
+
+    document.getElementById("btn-new-booking")?.addEventListener("click", resetBookingFlow);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.activePixBooking) {
+        pollPixPaymentStatus();
+      }
     });
 
     window.addEventListener("focus", () => {
       if (state.currentStep === 3) loadDaySlots(true);
+      if (state.activePixBooking) pollPixPaymentStatus();
     });
   }
 

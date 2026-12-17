@@ -480,6 +480,59 @@ textarea {
   color: #7d364d;
 }
 
+.status-awaiting {
+  background-color: #fff3da;
+  color: #825309;
+}
+
+.status-refunded {
+  background-color: #ebe7f5;
+  color: #4f3b78;
+}
+
+.date-controls select {
+  min-height: 38px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+}
+
+.code-chip {
+  font-family: monospace;
+  font-size: 0.76rem;
+  background-color: var(--nude);
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.3rem;
+}
+
+.finance-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.4rem 0.8rem;
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.balance-summary-box {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.85rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.status-partial {
+  background-color: #e6eefc;
+  color: #214e8a;
+}
+
 .split-grid {
   display: grid;
   grid-template-columns: 0.95fr 1.05fr;

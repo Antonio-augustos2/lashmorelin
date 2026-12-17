@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/helpers.php';
+require_once __DIR__ . '/../../includes/payments/PaymentValidator.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     jsonResponse(['error' => 'Método não permitido.'], 405);
@@ -46,6 +47,11 @@ try {
         jsonResponse(['error' => $result['error'] ?? 'Cupom inválido.'], 422);
     }
 
+    $breakdown = PaymentValidator::calculateDepositBreakdown((float) $result['total_price']);
+    if ($breakdown['deposit_amount'] < 0.01) {
+        jsonResponse(['error' => 'O valor final com desconto não pode zerar o sinal obrigatório de 20% via Pix.'], 422);
+    }
+
     jsonResponse([
         'valid' => true,
         'coupon' => [
@@ -57,7 +63,10 @@ try {
             'rules_text' => $result['rules_text'],
             'subtotal' => $result['subtotal'],
             'discount_amount' => $result['discount_amount'],
-            'total_price' => $result['total_price'],
+            'total_price' => $breakdown['total_price'],
+            'deposit_percent' => $breakdown['deposit_percent'],
+            'deposit_amount' => $breakdown['deposit_amount'],
+            'remaining_amount' => $breakdown['remaining_amount'],
         ],
     ]);
 } catch (Throwable $e) {

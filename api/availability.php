@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/payments/PaymentService.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     jsonResponse(['error' => 'Método não permitido.'], 405);
@@ -11,6 +12,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
 
 try {
     $pdo = getDb();
+    $paymentService = new PaymentService();
+    $paymentService->expireStaleOnlineBookings($pdo);
 
     // Modo 1: Consultar dias bloqueados/indisponíveis em um mês (YYYY-MM)
     if (isset($_GET['month'])) {

@@ -36,8 +36,19 @@ Plataforma web de estética do olhar em **PHP 8+**, **MySQL/MariaDB (InnoDB)**, 
     ```bash
     php database/migrate.php
     ```
-  - Ou aplique manualmente `database/migrations/2026_12_03_upgrade_v2.sql` seguido de `database/migrations/2026_12_03_seasonal_v3.sql`.
-  - Para reverter a v3: `database/migrations/2026_12_03_rollback_v3.sql` (e `database/migrations/2026_12_03_rollback_v2.sql` para a v2, preservando `bookings`).
+  - Ou aplique manualmente na ordem: `database/migrations/2026_12_03_upgrade_v2.sql`, `database/migrations/2026_12_03_seasonal_v3.sql`, `database/migrations/2026_12_10_hybrid_payments_v4.sql` e `database/migrations/2026_12_10_deposit_20_v5.sql`.
+  - Para reverter na ordem inversa: `2026_12_10_rollback_v5.sql`, `2026_12_10_rollback_v4.sql`, `2026_12_03_rollback_v3.sql`, `2026_12_03_rollback_v2.sql`.
+
+## Sistema Híbrido de Pagamentos (Sinal Obrigatório de 20% + Saldo de 80%)
+
+- **Regra Obrigatória (Sinal — 20%):**
+  - Todo agendamento exige pagamento antecipado de **exatamente 20%** do valor total do serviço (já com eventuais descontos válidos aplicados no backend), **exclusivamente via Pix Efí Bank**.
+  - A cliente declara ciência via checkbox obrigatório no checkout de que **não há estorno/devolução do sinal em caso de cancelamento**.
+  - O agendamento nasce como `awaiting_payment` (`AGUARDANDO_SINAL`) travando os slots em `booking_slots` durante `EFI_PIX_EXPIRATION_MINUTES` (padrão `15` minutos).
+  - Não existe pagamento presencial de sinal nem aprovação manual do sinal no painel `/admin`: a confirmação ocorre exclusivamente após validação pelo webhook `POST /webhooks/efi/pix` com consulta ativa `GET /v2/cob/{txid}` na Efí Bank.
+- **Saldo Restante — 80% (no Atendimento):**
+  - Após a confirmação legítima do sinal, o agendamento passa a `confirmed` (`CONFIRMADO`) e o saldo restante de **80%** permanece `pending` (`PENDENTE`).
+  - No atendimento, a administradora utiliza **Registrar pagamento do saldo** no painel `/admin`, podendo registrar recebimentos integrais ou **parciais** via `Pix`, `Cartão de crédito`, `Cartão de débito` ou `Dinheiro` (impedindo recebimentos acima do saldo devido e preservando intacto o registro do sinal).
 
 ## Variáveis de Ambiente (`.env`)
 
@@ -67,12 +78,21 @@ Use `.env.example` como modelo e **nunca versione o `.env` real**:
 7. Clique em **Enviar E-mail de Teste** na aba **Notificações Gmail** para validar em modo controlado.
    - *Observação:* se a integração não estiver configurada ou a API falhar, os agendamentos, cancelamentos e reativações continuam funcionando normalmente e o status é registrado em `notification_logs` sem expor tokens.
 
+- **Integração Efí Bank API Pix:**
+  - `EFI_ENV=homologation` *(ou `production`)*
+  - `EFI_CLIENT_ID`, `EFI_CLIENT_SECRET`, `EFI_PIX_KEY`
+  - `EFI_CERT_PATH` *(caminho para `.pem` ou `.p12` fora da área pública; `.htaccess` bloqueia `certs/`, `*.p12` e `*.pem`)*
+  - `EFI_KEY_PATH`, `EFI_CERT_PASSWORD`, `EFI_CA_BUNDLE_PATH` *(opcionais)*
+  - `EFI_PIX_EXPIRATION_MINUTES=15`
+  - `EFI_WEBHOOK_SKIP_MTLS=true`, `EFI_WEBHOOK_HMAC_SECRET`, `EFI_WEBHOOK_ALLOWED_IPS` *(opcional, ex.: `34.193.116.226`)*
+
 ## Roteiro de Testes e Verificação
 
-Execute a suíte de validação automatizada (sem alterar dados de produção) via CLI:
+Execute a migração e a suíte automatizada de pagamentos híbridos, webhook e concorrência (sem alterar dados de produção) via CLI:
 
 ```bash
 php database/migrate.php
+php tests/payment_suite.php
 ```
 
 Os cenários cobertos no fluxo do sistema incluem:

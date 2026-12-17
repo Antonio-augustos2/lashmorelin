@@ -6,13 +6,16 @@ DirectoryIndex index.php index.html
 
   # Bloquear acesso direto a arquivos sensíveis e diretórios internos
   RewriteRule ^\.env - [F,L]
-  RewriteRule ^(config|includes|database)/ - [F,L]
+  RewriteRule ^(config|includes|database|certs|tests)/ - [F,L]
 
   # Rota limpa /admin -> admin.php
   RewriteRule ^admin/?$ admin.php [L,QSA]
+
+  # Rota de Webhook Efí Pix (aceita /webhooks/efi/pix e o sufixo automático /pix da Efí)
+  RewriteRule ^webhooks/efi/pix(/pix)?/?$ api/webhooks/efi_pix.php [L,QSA]
 </IfModule>
 
-<FilesMatch "^\.(env|htaccess|gitignore)">
+<FilesMatch "(^\.(env|htaccess|gitignore)|\.(p12|pem|key|crt|sql)$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

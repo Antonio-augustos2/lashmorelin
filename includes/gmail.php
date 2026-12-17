@@ -136,12 +136,29 @@ function buildBookingEmailContent(string $eventType, array $booking): array
     $shortClient = count($parts) > 1 ? ($parts[0] . ' ' . mb_substr($parts[count($parts) - 1], 0, 1) . '.') : $parts[0];
 
     $totalStr = formatPriceBrl((float) ($booking['total_price'] ?? 0));
+    $depositStr = isset($booking['deposit_amount']) ? formatPriceBrl((float) $booking['deposit_amount']) : '';
+    $remainingStr = isset($booking['remaining_amount']) ? formatPriceBrl((float) $booking['remaining_amount']) : '';
     $couponLine = !empty($booking['coupon_code'])
         ? "Cupom aplicado: {$booking['coupon_code']} (-" . formatPriceBrl((float) ($booking['discount_amount'] ?? 0)) . ")\n"
         : '';
 
+    $paymentLine = '';
+    if ($eventType === 'booking_awaiting_payment') {
+        $paymentLine = "Sinal obrigatório (20% Pix): {$depositStr} — AGUARDANDO PAGAMENTO\n"
+            . ($remainingStr !== '' ? "Saldo restante no atendimento (80%): {$remainingStr}\n" : '');
+    } elseif ($eventType === 'booking_pix_paid') {
+        $paymentLine = "Sinal (20% Pix Efí): PAGO ({$depositStr})\n"
+            . ($remainingStr !== '' ? "Saldo restante no atendimento (80%): {$remainingStr} (Pendente)\n" : '');
+    } elseif ($eventType === 'booking_created') {
+        $paymentLine = $depositStr !== ''
+            ? "Sinal (20%): {$depositStr} | Saldo restante (80%): {$remainingStr}\n"
+            : '';
+    }
+
     $eventLabels = [
         'booking_created' => ['subject' => "Novo agendamento ({$code}) — {$dateBr} " . ($booking['start_time'] ?? ''), 'heading' => 'Novo agendamento confirmado no site'],
+        'booking_awaiting_payment' => ['subject' => "Sinal Pix gerado / aguardando pagamento ({$code}) — {$dateBr} " . ($booking['start_time'] ?? ''), 'heading' => 'Novo agendamento aguardando pagamento do sinal (20% Pix)'],
+        'booking_pix_paid' => ['subject' => "Sinal Pix confirmado ({$code}) — {$dateBr} " . ($booking['start_time'] ?? ''), 'heading' => 'Sinal de 20% confirmado! Agendamento efetivado'],
         'booking_cancelled' => ['subject' => "Agendamento cancelado ({$code}) — {$dateBr} " . ($booking['start_time'] ?? ''), 'heading' => 'Agendamento cancelado'],
         'booking_reactivated' => ['subject' => "Agendamento reativado ({$code}) — {$dateBr} " . ($booking['start_time'] ?? ''), 'heading' => 'Agendamento reativado na agenda'],
         'test_email' => ['subject' => 'Teste de notificação — Helena Morelin Agenda', 'heading' => 'Teste controlado da integração Gmail API'],
@@ -155,7 +172,7 @@ function buildBookingEmailContent(string $eventType, array $booking): array
         . ($timeWindow !== 'às' ? "Horário: {$timeWindow}\n" : '')
         . ($serviceNames !== '' ? "Procedimento(s): {$serviceNames}\n" : '')
         . ($shortClient !== '' && $eventType !== 'test_email' ? "Cliente: {$shortClient}\n" : '')
-        . ($eventType !== 'test_email' ? "Valor total: {$totalStr}\n{$couponLine}" : '')
+        . ($eventType !== 'test_email' ? "Valor total: {$totalStr}\n{$paymentLine}{$couponLine}" : '')
         . "\nGerencie detalhes completos com segurança no painel /admin.";
 
     return [

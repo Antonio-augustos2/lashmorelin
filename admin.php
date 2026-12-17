@@ -207,6 +207,7 @@ if ($admin !== null && $pdo instanceof PDO) {
       <nav class="admin-tabs" aria-label="Seções do painel">
         <button type="button" class="admin-tab is-active" data-tab="dashboard">Dashboard Mensal</button>
         <button type="button" class="admin-tab" data-tab="agenda">Agenda</button>
+        <button type="button" class="admin-tab" data-tab="finance">Financeiro &amp; Pix Efí</button>
         <button type="button" class="admin-tab" data-tab="blocks">Bloqueios &amp; Folgas</button>
         <button type="button" class="admin-tab" data-tab="campaigns">Cupons &amp; Campanhas</button>
         <button type="button" class="admin-tab" data-tab="testimonials">Depoimentos</button>
@@ -254,7 +255,7 @@ if ($admin !== null && $pdo instanceof PDO) {
             <strong id="dash-collected">R$ 0,00</strong>
           </article>
           <article class="metric-card">
-            <span>Previsão futura (Confirmados)</span>
+            <span>Saldo restante a receber</span>
             <strong id="dash-projected">R$ 0,00</strong>
           </article>
         </div>
@@ -302,6 +303,66 @@ if ($admin !== null && $pdo instanceof PDO) {
 
         <p class="range-caption" id="agenda-range-caption"></p>
         <div id="agenda-list" class="agenda-list"></div>
+      </section>
+
+      <!-- TAB 2B: FINANCEIRO & PIX EFÍ -->
+      <section class="tab-panel" id="tab-finance" hidden>
+        <div class="toolbar">
+          <div>
+            <h2>Gestão Financeira &amp; Pix Efí</h2>
+            <p class="panel-desc" style="margin-bottom:0;">
+              Acompanhe pagamentos presenciais e antecipados via Pix, consulte cobranças na Efí e audite cada evento financeiro.
+            </p>
+          </div>
+          <div class="date-controls">
+            <input type="month" id="finance-month-filter" value="<?= date('Y-m') ?>" aria-label="Filtrar mês" />
+            <select id="finance-role-filter" aria-label="Filtrar tipo de lançamento">
+              <option value="">Sinal (20%) e Saldo (80%)</option>
+              <option value="deposit">Apenas Sinal (20% Pix)</option>
+              <option value="balance">Apenas Saldo (80% Atendimento)</option>
+            </select>
+            <select id="finance-status-filter" aria-label="Filtrar status financeiro">
+              <option value="">Todos os status</option>
+              <option value="pending">Pendente</option>
+              <option value="partial">Parcial</option>
+              <option value="paid">Pago</option>
+              <option value="expired">Expirado</option>
+              <option value="cancelled">Cancelado</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-finance">Atualizar</button>
+          </div>
+        </div>
+
+        <div class="split-grid" style="margin-bottom:1.25rem;">
+          <div class="panel-card">
+            <h3>Integração Pix Efí Bank</h3>
+            <p class="panel-desc">Credenciais e certificados permanecem exclusivamente no servidor (<code>.env</code>).</p>
+            <div id="efi-config-box" class="blocks-list"></div>
+          </div>
+
+          <div class="panel-card">
+            <h3>Webhook Pix Efí</h3>
+            <p class="panel-desc">Registre a URL pública HTTPS na chave Pix configurada para confirmação automática.</p>
+            <form id="efi-webhook-form" class="admin-form">
+              <div class="field">
+                <label for="efi-webhook-url">URL pública do endpoint</label>
+                <input type="url" id="efi-webhook-url" placeholder="https://seudominio.com/webhooks/efi/pix" required />
+              </div>
+              <button type="submit" class="btn btn-outline">Registrar Webhook na Efí</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:1.25rem;">
+          <h3>Transações e Recebimentos</h3>
+          <div id="finance-payments-list" class="agenda-list" style="margin-top:1rem;"></div>
+        </div>
+
+        <div class="panel-card">
+          <h3>Histórico Imutável de Eventos Financeiros</h3>
+          <p class="panel-desc">Registro auditável de notificações Webhook, operações do administrador e expirações do sistema.</p>
+          <div id="finance-events-list" class="blocks-list"></div>
+        </div>
       </section>
 
       <!-- TAB 3: BLOQUEIOS MANUAIS -->
@@ -689,50 +750,52 @@ if ($admin !== null && $pdo instanceof PDO) {
       </section>
     </main>
 
-    <!-- Modal de Conclusão & Pagamento -->
+    <!-- Modal de Pagamento do Saldo Restante (80%) -->
     <div class="admin-modal" id="payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title" hidden>
       <div class="admin-modal-backdrop" data-close-payment-modal></div>
       <div class="admin-modal-card">
-        <h3 id="payment-modal-title">Concluir Atendimento &amp; Registrar Pagamento</h3>
+        <h3 id="payment-modal-title">Registrar pagamento do saldo</h3>
         <p class="panel-desc" id="payment-modal-subtitle"></p>
 
         <form id="payment-modal-form" class="admin-form">
           <input type="hidden" id="pay-booking-id" />
-          <input type="hidden" id="pay-action-mode" value="complete" />
 
-          <div class="field">
-            <label for="pay-status">Situação do Pagamento</label>
-            <select id="pay-status">
-              <option value="paid">Pago / Recebido</option>
-              <option value="pending">Pendente (a receber)</option>
-            </select>
-          </div>
+          <div class="balance-summary-box" id="pay-balance-summary"></div>
 
           <div class="time-pair" id="pay-amount-row">
             <div class="field">
-              <label for="pay-amount">Valor efetivamente recebido (R$)</label>
-              <input type="number" id="pay-amount" step="0.01" min="0" />
+              <label for="pay-amount">Valor recebido agora (R$) *</label>
+              <input type="number" id="pay-amount" step="0.01" min="0.01" required />
             </div>
             <div class="field">
-              <label for="pay-method">Forma de pagamento</label>
-              <select id="pay-method">
-                <option value="Pix">Pix</option>
-                <option value="Dinheiro">Dinheiro</option>
-                <option value="Cartão de Crédito">Cartão de Crédito</option>
-                <option value="Cartão de Débito">Cartão de Débito</option>
-                <option value="Outro">Outro</option>
+              <label for="pay-method">Forma de pagamento *</label>
+              <select id="pay-method" required>
+                <option value="pix">Pix Presencial</option>
+                <option value="credit_card">Cartão de Crédito</option>
+                <option value="debit_card">Cartão de Débito</option>
+                <option value="cash">Dinheiro</option>
               </select>
             </div>
           </div>
 
           <div class="field">
-            <label for="pay-notes">Observação financeira (opcional)</label>
-            <input type="text" id="pay-notes" maxlength="255" placeholder="Ex.: Pago integral via Pix" />
+            <label for="pay-tx-ref">Identificação da transação / NSU (opcional)</label>
+            <input type="text" id="pay-tx-ref" maxlength="120" placeholder="Ex.: NSU cartão ou ID Pix presencial" />
           </div>
+
+          <div class="field">
+            <label for="pay-notes">Observação financeira (opcional)</label>
+            <input type="text" id="pay-notes" maxlength="255" placeholder="Ex.: Pagamento parcial / quitação no atendimento" />
+          </div>
+
+          <label class="checkbox-field">
+            <input type="checkbox" id="pay-mark-completed" checked />
+            <span>Marcar atendimento como concluído após registrar</span>
+          </label>
 
           <div class="form-actions-row">
             <button type="button" class="btn btn-ghost" data-close-payment-modal>Cancelar</button>
-            <button type="submit" class="btn btn-primary">Salvar Registro</button>
+            <button type="submit" class="btn btn-primary">Registrar Pagamento do Saldo</button>
           </div>
         </form>
       </div>

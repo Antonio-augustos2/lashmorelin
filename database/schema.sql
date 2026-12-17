@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   subtotal_price DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   total_price DECIMAL(10, 2) NOT NULL,
+  deposit_percent DECIMAL(5, 2) NOT NULL DEFAULT 20.00,
+  deposit_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  remaining_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   coupon_id INT UNSIGNED NULL,
   coupon_code VARCHAR(40) NULL,
   coupon_campaign_name VARCHAR(150) NULL,
@@ -44,17 +47,30 @@ CREATE TABLE IF NOT EXISTS bookings (
   client_name VARCHAR(150) NOT NULL,
   client_whatsapp VARCHAR(30) NOT NULL,
   notes TEXT NULL,
-  payment_status ENUM('pending', 'paid') NOT NULL DEFAULT 'pending',
+  payment_modality ENUM('in_person', 'online') NOT NULL DEFAULT 'online',
+  deposit_status ENUM('pending', 'paid', 'expired', 'cancelled', 'refunded') NOT NULL DEFAULT 'pending',
+  deposit_paid_at DATETIME NULL,
+  balance_status ENUM('pending', 'partial', 'paid', 'cancelled') NOT NULL DEFAULT 'pending',
+  balance_paid_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  balance_paid_at DATETIME NULL,
+  payment_status ENUM('pending', 'partial', 'paid', 'expired', 'cancelled', 'refunded') NOT NULL DEFAULT 'pending',
   amount_paid DECIMAL(10, 2) NULL,
   payment_method VARCHAR(60) NULL,
   payment_notes VARCHAR(255) NULL,
   paid_at DATETIME NULL,
   completed_at DATETIME NULL,
-  status ENUM('confirmed', 'completed', 'cancelled') NOT NULL DEFAULT 'confirmed',
+  status ENUM('awaiting_payment', 'confirmed', 'completed', 'cancelled') NOT NULL DEFAULT 'awaiting_payment',
   cancelled_at DATETIME NULL,
+  cancelled_reason VARCHAR(60) NULL,
   reactivated_at DATETIME NULL,
+  confirmed_at DATETIME NULL,
+  expires_at DATETIME NULL,
+  access_token_hash CHAR(64) NULL,
+  no_refund_acknowledged TINYINT(1) NOT NULL DEFAULT 0,
+  no_refund_acknowledged_at DATETIME NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_bookings_date_status (booking_date, status)
+  INDEX idx_bookings_date_status (booking_date, status),
+  INDEX idx_bookings_awaiting_expires (status, expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3. Itens (Serviços) de cada Agendamento
@@ -179,6 +195,64 @@ CREATE TABLE IF NOT EXISTS notification_logs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_notif_booking (booking_id),
   CONSTRAINT fk_notif_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11. Pagamentos Híbridos (Sinal 20% Pix Efí & Saldo 80% no Atendimento)
+CREATE TABLE IF NOT EXISTS payments (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  booking_id INT UNSIGNED NOT NULL,
+  payment_role ENUM('deposit', 'balance') NOT NULL DEFAULT 'deposit',
+  modality ENUM('in_person', 'online') NOT NULL DEFAULT 'online',
+  payment_method ENUM('pix', 'credit_card', 'debit_card', 'cash') NOT NULL,
+  provider VARCHAR(40) NOT NULL DEFAULT 'manual',
+  txid VARCHAR(64) NULL UNIQUE,
+  loc_id BIGINT UNSIGNED NULL,
+  end_to_end_id VARCHAR(64) NULL UNIQUE,
+  transaction_ref VARCHAR(120) NULL,
+  amount DECIMAL(10, 2) NOT NULL,
+  amount_paid DECIMAL(10, 2) NULL,
+  status ENUM('pending', 'paid', 'expired', 'cancelled', 'refunded') NOT NULL DEFAULT 'pending',
+  qr_code_text TEXT NULL,
+  qr_code_image MEDIUMTEXT NULL,
+  provider_status VARCHAR(60) NULL,
+  expires_at DATETIME NULL,
+  paid_at DATETIME NULL,
+  refund_id VARCHAR(64) NULL,
+  refund_status VARCHAR(40) NULL,
+  refunded_at DATETIME NULL,
+  confirmed_by_admin_id INT UNSIGNED NULL,
+  confirmed_by_username VARCHAR(80) NULL,
+  confirmation_source ENUM('manual_admin', 'webhook', 'admin_reconcile', 'admin_exceptional', 'system') NULL,
+  notes VARCHAR(255) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_payments_booking_status (booking_id, status),
+  INDEX idx_payments_booking_role_status (booking_id, payment_role, status),
+  INDEX idx_payments_status_expires (status, expires_at),
+  CONSTRAINT fk_payments_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 12. Histórico / Auditoria Imutável de Eventos Financeiros
+CREATE TABLE IF NOT EXISTS payment_events (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  payment_id INT UNSIGNED NULL,
+  booking_id INT UNSIGNED NULL,
+  event_type VARCHAR(60) NOT NULL,
+  previous_status VARCHAR(30) NULL,
+  new_status VARCHAR(30) NULL,
+  source ENUM('webhook', 'admin', 'system') NOT NULL,
+  actor_username VARCHAR(80) NULL,
+  external_event_id VARCHAR(120) NULL UNIQUE,
+  txid_ref VARCHAR(64) NULL,
+  e2eid_ref VARCHAR(64) NULL,
+  amount_ref DECIMAL(10, 2) NULL,
+  details TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_pe_payment (payment_id),
+  INDEX idx_pe_booking (booking_id),
+  INDEX idx_pe_created (created_at),
+  CONSTRAINT fk_pe_payment FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pe_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

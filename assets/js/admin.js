@@ -84,9 +84,25 @@
   }
 
   function statusBadgeInfo(status) {
+    if (status === "awaiting_payment") return { cls: "status-awaiting", label: "Aguardando Sinal" };
     if (status === "completed") return { cls: "status-completed", label: "Concluído" };
     if (status === "cancelled") return { cls: "status-cancelled", label: "Cancelado" };
     return { cls: "status-confirmed", label: "Confirmado" };
+  }
+
+  function depositBadgeInfo(status) {
+    if (status === "paid") return { cls: "status-completed", label: "Sinal PAGO" };
+    if (status === "expired") return { cls: "status-block", label: "Sinal EXPIRADO" };
+    if (status === "cancelled") return { cls: "status-cancelled", label: "Sinal CANCELADO" };
+    if (status === "refunded") return { cls: "status-refunded", label: "Sinal ESTORNADO" };
+    return { cls: "status-awaiting", label: "Sinal PENDENTE" };
+  }
+
+  function balanceBadgeInfo(status) {
+    if (status === "paid") return { cls: "status-completed", label: "Saldo PAGO" };
+    if (status === "partial") return { cls: "status-partial", label: "Saldo PARCIAL" };
+    if (status === "cancelled") return { cls: "status-cancelled", label: "Saldo CANCELADO" };
+    return { cls: "status-awaiting", label: "Saldo PENDENTE" };
   }
 
   // Tabs
@@ -103,6 +119,7 @@
 
         if (target === "dashboard") loadDashboard();
         if (target === "agenda") loadAgenda();
+        if (target === "finance") loadFinanceTab();
         if (target === "blocks") loadBlocks();
         if (target === "campaigns") loadCampaigns();
         if (target === "testimonials") loadTestimonials();
@@ -137,21 +154,28 @@
       listEl.innerHTML = data.bookings
         .map((b) => {
           const badge = statusBadgeInfo(b.status);
-          const payText =
-            b.payment_status === "paid" && b.amount_paid !== null
-              ? `Pago: ${formatCurrency(b.amount_paid)}${b.payment_method ? ` (${escapeHtml(b.payment_method)})` : ""}`
-              : "Pagamento pendente";
+          const depBadge = depositBadgeInfo(b.deposit_status);
+          const balBadge = balanceBadgeInfo(b.balance_status);
           return `
             <div class="item-card">
-              <div>
+              <div style="flex:1;min-width:240px;">
                 <strong>${formatDateBr(b.booking_date)} • ${b.start_time}–${b.end_time}</strong>
                 <div class="booking-meta">
-                  ${escapeHtml(b.client_name)} (${escapeHtml(b.booking_code)}) • Valor reserva: ${formatCurrency(b.total_price)}
+                  ${escapeHtml(b.client_name)} (${escapeHtml(b.booking_code)}) • Total: <strong>${formatCurrency(b.total_price)}</strong>
                   ${b.coupon_code ? ` • Cupom ${escapeHtml(b.coupon_code)}` : ""}
                 </div>
-                <div class="booking-meta">${payText}</div>
+                <div class="booking-meta">
+                  Sinal (20% Pix): <strong>${formatCurrency(b.deposit_amount)}</strong> •
+                  Saldo (80%): <strong>${formatCurrency(b.remaining_amount)}</strong> •
+                  Recebido: <strong>${formatCurrency(b.total_received)}</strong> •
+                  Devido: <strong>${formatCurrency(b.balance_due)}</strong>
+                </div>
               </div>
-              <span class="status-badge ${badge.cls}">${badge.label}</span>
+              <div class="booking-actions">
+                <span class="status-badge ${depBadge.cls}">${depBadge.label}</span>
+                <span class="status-badge ${balBadge.cls}">${balBadge.label}</span>
+                <span class="status-badge ${badge.cls}">${badge.label}</span>
+              </div>
             </div>
           `;
         })
@@ -245,31 +269,81 @@
             const couponInfo = b.coupon_code
               ? ` • Cupom ${escapeHtml(b.coupon_code)} (-${formatCurrency(b.discount_amount)})`
               : "";
-            const payInfo =
-              b.payment_status === "paid" && b.amount_paid !== null
-                ? `Pago: ${formatCurrency(b.amount_paid)}${b.payment_method ? ` (${escapeHtml(b.payment_method)})` : ""}`
-                : "Pagamento pendente";
+            const depBadge = depositBadgeInfo(b.deposit_status);
+            const balBadge = balanceBadgeInfo(b.balance_status);
+            const depPaid = b.deposit_status === "paid";
+
+            const txChips = [
+              b.deposit_txid ? `<span class="code-chip">txid: ${escapeHtml(b.deposit_txid)}</span>` : "",
+              b.deposit_end_to_end_id ? `<span class="code-chip">e2e: ${escapeHtml(b.deposit_end_to_end_id)}</span>` : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+
+            const balanceEntriesHtml =
+              Array.isArray(b.balance_payments) && b.balance_payments.length
+                ? `<div class="booking-meta" style="margin-top:0.35rem;">
+                    Recebimentos do saldo: ${b.balance_payments
+                      .map(
+                        (bp) =>
+                          `${formatCurrency(bp.amount)} (${escapeHtml(bp.payment_method_label)}${
+                            bp.transaction_ref ? ` • ref ${escapeHtml(bp.transaction_ref)}` : ""
+                          }${bp.confirmed_by_username ? ` • ${escapeHtml(bp.confirmed_by_username)}` : ""})`
+                      )
+                      .join(" | ")}
+                  </div>`
+                : "";
 
             let actionBtns = "";
-            if (b.status === "confirmed") {
+            if (b.status === "awaiting_payment") {
               actionBtns = `
-                <button type="button" class="btn btn-primary btn-sm js-open-complete"
-                  data-id="${b.id}" data-mode="complete" data-client="${escapeHtml(b.client_name)}" data-price="${b.total_price}">
-                  Concluir &amp; Receber
+                <button type="button" class="btn btn-outline btn-sm js-reconcile-efi" data-id="${b.id}">
+                  Consultar na Efí
                 </button>
                 <button type="button" class="btn btn-danger-outline btn-sm js-cancel-booking"
-                  data-booking-id="${b.id}" data-client="${escapeHtml(b.client_name)}">
+                  data-booking-id="${b.id}" data-client="${escapeHtml(b.client_name)}" data-deposit-paid="0">
+                  Cancelar
+                </button>`;
+            } else if (b.status === "confirmed") {
+              if (depPaid && b.balance_due > 0) {
+                actionBtns += `
+                  <button type="button" class="btn btn-primary btn-sm js-open-balance"
+                    data-id="${b.id}"
+                    data-client="${escapeHtml(b.client_name)}"
+                    data-total="${b.total_price}"
+                    data-deposit="${b.deposit_amount}"
+                    data-remaining="${b.remaining_amount}"
+                    data-balance-paid="${b.balance_paid_amount}"
+                    data-balance-due="${b.balance_due}">
+                    Registrar pagamento do saldo
+                  </button>`;
+              }
+              if (depPaid) {
+                actionBtns += `
+                  <button type="button" class="btn btn-outline btn-sm js-complete-booking" data-id="${b.id}">
+                    Concluir Atendimento
+                  </button>`;
+              }
+              actionBtns += `
+                <button type="button" class="btn btn-danger-outline btn-sm js-cancel-booking"
+                  data-booking-id="${b.id}" data-client="${escapeHtml(b.client_name)}" data-deposit-paid="${depPaid ? "1" : "0"}">
                   Cancelar
                 </button>`;
             } else if (b.status === "completed") {
-              actionBtns = `
-                <button type="button" class="btn btn-outline btn-sm js-open-complete"
-                  data-id="${b.id}" data-mode="update_payment" data-client="${escapeHtml(b.client_name)}"
-                  data-price="${b.amount_paid ?? b.total_price}" data-pay-status="${b.payment_status}"
-                  data-pay-method="${escapeHtml(b.payment_method || "Pix")}" data-pay-notes="${escapeHtml(b.payment_notes || "")}">
-                  Editar Pagamento
-                </button>`;
-            } else if (b.status === "cancelled") {
+              if (depPaid && b.balance_due > 0) {
+                actionBtns = `
+                  <button type="button" class="btn btn-primary btn-sm js-open-balance"
+                    data-id="${b.id}"
+                    data-client="${escapeHtml(b.client_name)}"
+                    data-total="${b.total_price}"
+                    data-deposit="${b.deposit_amount}"
+                    data-remaining="${b.remaining_amount}"
+                    data-balance-paid="${b.balance_paid_amount}"
+                    data-balance-due="${b.balance_due}">
+                    Registrar pagamento do saldo
+                  </button>`;
+              }
+            } else if (b.status === "cancelled" && depPaid) {
               actionBtns = `
                 <button type="button" class="btn btn-outline btn-sm js-reactivate-booking"
                   data-booking-id="${b.id}" data-client="${escapeHtml(b.client_name)}">
@@ -279,14 +353,22 @@
 
             return `
             <div class="booking-row ${b.status === "cancelled" ? "is-cancelled" : ""}">
-              <div>
+              <div style="flex:1;min-width:280px;">
                 <span class="booking-time-pill">${b.start_time} – ${b.end_time} (${b.total_duration_minutes} min)</span>
                 <div class="booking-client">${escapeHtml(b.client_name)} • ${escapeHtml(b.booking_code)}</div>
                 <div class="booking-meta">
-                  ${escapeHtml(servicesTxt)} • <strong>${formatCurrency(b.total_price)}</strong>${couponInfo}
+                  ${escapeHtml(servicesTxt)} • Valor total: <strong>${formatCurrency(b.total_price)}</strong>${couponInfo}
                 </div>
-                <div class="booking-meta">
-                  ${payInfo} • WhatsApp:
+                <div class="finance-breakdown-grid">
+                  <div>Sinal (20% Pix): <strong>${formatCurrency(b.deposit_amount)}</strong> (${escapeHtml(b.deposit_status_label)})</div>
+                  <div>Saldo restante (80%): <strong>${formatCurrency(b.remaining_amount)}</strong> (${escapeHtml(b.balance_status_label)})</div>
+                  <div>Total recebido: <strong>${formatCurrency(b.total_received)}</strong></div>
+                  <div>Total devido: <strong>${formatCurrency(b.balance_due)}</strong></div>
+                </div>
+                ${txChips ? `<div class="booking-meta" style="margin-top:0.35rem;">${txChips}</div>` : ""}
+                ${balanceEntriesHtml}
+                <div class="booking-meta" style="margin-top:0.3rem;">
+                  WhatsApp:
                   <a href="https://wa.me/${waDigits}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">
                     ${escapeHtml(b.client_whatsapp)}
                   </a>
@@ -295,6 +377,8 @@
               </div>
 
               <div class="booking-actions">
+                <span class="status-badge ${depBadge.cls}">${depBadge.label}</span>
+                <span class="status-badge ${balBadge.cls}">${balBadge.label}</span>
                 <span class="status-badge ${badge.cls}">${badge.label}</span>
                 ${actionBtns}
               </div>
@@ -316,7 +400,11 @@
       btn.addEventListener("click", async () => {
         const id = Number(btn.dataset.bookingId);
         const client = btn.dataset.client;
-        if (!window.confirm(`Cancelar o agendamento de ${client}? Os horários serão liberados no site.`)) return;
+        const depositPaid = btn.dataset.depositPaid === "1";
+        const confirmMsg = depositPaid
+          ? `Cancelar o agendamento de ${client}? Os horários serão liberados e o sinal de 20% NÃO será devolvido/estornado conforme política de agendamento.`
+          : `Cancelar o agendamento de ${client}? Os horários serão liberados no site.`;
+        if (!window.confirm(confirmMsg)) return;
         try {
           const res = await apiFetch("api/admin/bookings.php", {
             method: "POST",
@@ -350,8 +438,28 @@
       });
     });
 
-    listEl.querySelectorAll(".js-open-complete").forEach((btn) => {
-      btn.addEventListener("click", () => openPaymentModal(btn.dataset));
+    listEl.querySelectorAll(".js-open-balance").forEach((btn) => {
+      btn.addEventListener("click", () => openBalanceModal(btn.dataset));
+    });
+
+    listEl.querySelectorAll(".js-reconcile-efi").forEach((btn) => {
+      btn.addEventListener("click", () => handleReconcileEfi(Number(btn.dataset.id)));
+    });
+
+    listEl.querySelectorAll(".js-complete-booking").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await apiFetch("api/admin/bookings.php", {
+            method: "POST",
+            body: JSON.stringify({ action: "complete", booking_id: Number(btn.dataset.id) }),
+          });
+          showToast(res.message);
+          loadAgenda();
+          loadDashboard();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      });
     });
 
     listEl.querySelectorAll(".js-remove-block").forEach((btn) => {
@@ -370,31 +478,55 @@
     });
   }
 
-  // Modal de Pagamento / Conclusão
-  function openPaymentModal(dataset) {
+  // Modal de Pagamento do Saldo Restante (80%)
+  function openBalanceModal(dataset) {
     const modal = document.getElementById("payment-modal");
     if (!modal) return;
+    const due = Number(dataset.balanceDue || 0);
     document.getElementById("pay-booking-id").value = dataset.id;
-    document.getElementById("pay-action-mode").value = dataset.mode || "complete";
     document.getElementById("payment-modal-subtitle").textContent = `Cliente: ${dataset.client}`;
-    document.getElementById("pay-status").value = dataset.payStatus || "paid";
-    document.getElementById("pay-amount").value = Number(dataset.price || 0).toFixed(2);
-    document.getElementById("pay-method").value = dataset.payMethod || "Pix";
-    document.getElementById("pay-notes").value = dataset.payNotes || "";
-    togglePayAmountRow();
+    const summaryBox = document.getElementById("pay-balance-summary");
+    if (summaryBox) {
+      summaryBox.innerHTML = `
+        <div>Valor total do serviço: <strong>${formatCurrency(dataset.total || 0)}</strong></div>
+        <div>Sinal pago (20% Pix): <strong>${formatCurrency(dataset.deposit || 0)}</strong></div>
+        <div>Saldo restante total (80%): <strong>${formatCurrency(dataset.remaining || 0)}</strong> (Já pago: ${formatCurrency(dataset.balancePaid || 0)})</div>
+        <div>Saldo devido restante: <strong>${formatCurrency(due)}</strong></div>
+      `;
+    }
+    const amtInput = document.getElementById("pay-amount");
+    if (amtInput) {
+      amtInput.value = due.toFixed(2);
+      amtInput.max = due.toFixed(2);
+    }
+    document.getElementById("pay-method").value = "pix";
+    document.getElementById("pay-tx-ref").value = "";
+    document.getElementById("pay-notes").value = "";
+    document.getElementById("pay-mark-completed").checked = true;
     modal.hidden = false;
   }
 
-  function togglePayAmountRow() {
-    const status = document.getElementById("pay-status")?.value;
-    const row = document.getElementById("pay-amount-row");
-    if (row) row.style.display = status === "paid" ? "grid" : "none";
+  async function handleReconcileEfi(bookingId) {
+    if (!bookingId) return;
+    try {
+      const res = await apiFetch("api/admin/payments.php", {
+        method: "POST",
+        body: JSON.stringify({ action: "reconcile_efi", booking_id: bookingId }),
+      });
+      showToast(res.message);
+      loadAgenda();
+      loadDashboard();
+      if (!document.getElementById("tab-finance")?.hidden) {
+        loadFinanceTab();
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    }
   }
 
   function initPaymentModal() {
     const modal = document.getElementById("payment-modal");
     const form = document.getElementById("payment-modal-form");
-    document.getElementById("pay-status")?.addEventListener("change", togglePayAmountRow);
 
     document.querySelectorAll("[data-close-payment-modal]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -408,18 +540,22 @@
         const res = await apiFetch("api/admin/bookings.php", {
           method: "POST",
           body: JSON.stringify({
-            action: document.getElementById("pay-action-mode").value,
+            action: "register_balance_payment",
             booking_id: Number(document.getElementById("pay-booking-id").value),
-            payment_status: document.getElementById("pay-status").value,
-            amount_paid: document.getElementById("pay-amount").value,
+            amount: document.getElementById("pay-amount").value,
             payment_method: document.getElementById("pay-method").value,
-            payment_notes: document.getElementById("pay-notes").value,
+            transaction_ref: document.getElementById("pay-tx-ref").value,
+            notes: document.getElementById("pay-notes").value,
+            mark_completed: document.getElementById("pay-mark-completed").checked,
           }),
         });
         if (modal) modal.hidden = true;
         showToast(res.message);
         loadAgenda();
         loadDashboard();
+        if (!document.getElementById("tab-finance")?.hidden) {
+          loadFinanceTab();
+        }
       } catch (err) {
         showToast(err.message, true);
       }
@@ -1080,10 +1216,173 @@
     });
   }
 
+  // FINANCEIRO & PIX EFÍ
+  async function loadFinanceTab() {
+    const configBox = document.getElementById("efi-config-box");
+    const paymentsBox = document.getElementById("finance-payments-list");
+    const eventsBox = document.getElementById("finance-events-list");
+    const webhookInput = document.getElementById("efi-webhook-url");
+    if (!configBox || !paymentsBox || !eventsBox) return;
+
+    paymentsBox.innerHTML = `<div class="empty-state">Carregando movimentações financeiras...</div>`;
+
+    const month = document.getElementById("finance-month-filter")?.value || "";
+    const role = document.getElementById("finance-role-filter")?.value || "";
+    const status = document.getElementById("finance-status-filter")?.value || "";
+
+    try {
+      const qs = new URLSearchParams({ month, role, status }).toString();
+      const data = await apiFetch(`api/admin/payments.php?${qs}`);
+      const cfg = data.efi_config;
+
+      if (webhookInput && !webhookInput.value && data.suggested_webhook_url) {
+        webhookInput.value = data.suggested_webhook_url;
+      }
+
+      configBox.innerHTML = `
+        <div class="item-card">
+          <div>
+            <strong>Ambiente Efí: ${escapeHtml(cfg.env === "production" ? "Produção" : "Homologação (Sandbox)")}</strong>
+            <div class="booking-meta">
+              Sinal obrigatório: 20% Pix • Expiração padrão: ${cfg.expiration_minutes} min • Skip-mTLS: ${cfg.webhook_skip_mtls ? "Sim (HMAC obrigatório)" : "Não (mTLS estrito)"}
+            </div>
+            ${
+              cfg.missing_keys && cfg.missing_keys.length
+                ? `<div class="booking-meta">Pendente no .env: <code>${escapeHtml(cfg.missing_keys.join(", "))}</code></div>`
+                : `<div class="booking-meta">Credenciais e certificado prontos para operação.</div>`
+            }
+          </div>
+          <span class="status-badge ${cfg.configured ? "status-completed" : "status-awaiting"}">
+            ${cfg.configured ? "Configurada" : "Configuração pendente"}
+          </span>
+        </div>
+      `;
+
+      const payments = data.payments || [];
+      if (!payments.length) {
+        paymentsBox.innerHTML = `<div class="empty-state">Nenhum registro financeiro para este filtro.</div>`;
+      } else {
+        paymentsBox.innerHTML = payments
+          .map((p) => {
+            const roleBadge = p.payment_role === "deposit" ? depositBadgeInfo(p.status) : balanceBadgeInfo(p.status);
+            const txInfo = p.txid ? `<span class="code-chip">txid: ${escapeHtml(p.txid)}</span>` : "";
+            const e2eInfo = p.end_to_end_id ? `<span class="code-chip">e2e: ${escapeHtml(p.end_to_end_id)}</span>` : "";
+            const refInfo = p.transaction_ref ? `<span class="code-chip">ref: ${escapeHtml(p.transaction_ref)}</span>` : "";
+            const paidInfo = p.paid_at
+              ? ` • Pago em ${escapeHtml(formatDateTimeBr(p.paid_at))}${p.confirmed_by_username ? ` por ${escapeHtml(p.confirmed_by_username)}` : ""}`
+              : "";
+
+            let btns = "";
+            if (p.payment_role === "deposit" && p.status === "pending") {
+              btns = `
+                <button type="button" class="btn btn-outline btn-sm js-fin-reconcile" data-id="${p.booking_id}">
+                  Consultar na Efí
+                </button>`;
+            } else if (p.deposit_status === "paid" && p.balance_due > 0 && p.booking_status !== "cancelled") {
+              btns = `
+                <button type="button" class="btn btn-primary btn-sm js-fin-balance"
+                  data-id="${p.booking_id}"
+                  data-client="${escapeHtml(p.client_name)}"
+                  data-total="${p.booking_total_price}"
+                  data-deposit="${p.deposit_amount}"
+                  data-remaining="${p.remaining_amount}"
+                  data-balance-paid="${p.balance_paid_amount}"
+                  data-balance-due="${p.balance_due}">
+                  Registrar pagamento do saldo
+                </button>`;
+            }
+
+            return `
+              <div class="item-card">
+                <div style="flex:1;min-width:240px;">
+                  <strong>${escapeHtml(p.role_label)} — ${escapeHtml(p.client_name)} (${escapeHtml(p.booking_code)}) • ${formatCurrency(p.amount)}</strong>
+                  <div class="booking-meta">
+                    ${formatDateBr(p.booking_date)} ${p.start_time}–${p.end_time} • ${escapeHtml(p.payment_method_label)}${paidInfo}
+                  </div>
+                  <div class="booking-meta">
+                    Reserva total: ${formatCurrency(p.booking_total_price)} • Sinal 20%: ${formatCurrency(p.deposit_amount)} • Saldo devido: ${formatCurrency(p.balance_due)}
+                  </div>
+                  ${txInfo || e2eInfo || refInfo ? `<div class="booking-meta" style="margin-top:0.25rem;">${txInfo} ${e2eInfo} ${refInfo}</div>` : ""}
+                  ${p.notes ? `<div class="booking-meta">${escapeHtml(p.notes)}</div>` : ""}
+                </div>
+                <div class="booking-actions">
+                  <span class="status-badge ${roleBadge.cls}">${roleBadge.label}</span>
+                  ${btns}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        paymentsBox.querySelectorAll(".js-fin-reconcile").forEach((btn) => {
+          btn.addEventListener("click", () => handleReconcileEfi(Number(btn.dataset.id)));
+        });
+        paymentsBox.querySelectorAll(".js-fin-balance").forEach((btn) => {
+          btn.addEventListener("click", () => openBalanceModal(btn.dataset));
+        });
+      }
+
+      const events = data.events || [];
+      if (!events.length) {
+        eventsBox.innerHTML = `<div class="empty-state">Nenhum evento financeiro registrado ainda.</div>`;
+      } else {
+        eventsBox.innerHTML = events
+          .map((ev) => {
+            const transition = ev.previous_status || ev.new_status
+              ? ` (${escapeHtml(ev.previous_status || "-")} → ${escapeHtml(ev.new_status || "-")})`
+              : "";
+            return `
+              <div class="item-card">
+                <div>
+                  <strong>${escapeHtml(ev.event_type)}${transition}</strong>
+                  <div class="booking-meta">
+                    Origem: <strong>${escapeHtml(String(ev.source || "").toUpperCase())}</strong>
+                    ${ev.actor_username ? ` (${escapeHtml(ev.actor_username)})` : ""}
+                    ${ev.booking_code ? ` • Reserva ${escapeHtml(ev.booking_code)}` : ""}
+                    • ${escapeHtml(ev.created_at)}
+                  </div>
+                  ${ev.details ? `<div class="booking-meta">${escapeHtml(ev.details)}</div>` : ""}
+                </div>
+                ${ev.amount_ref !== null ? `<span class="status-badge status-confirmed">${formatCurrency(ev.amount_ref)}</span>` : ""}
+              </div>
+            `;
+          })
+          .join("");
+      }
+    } catch (err) {
+      paymentsBox.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function initFinanceControls() {
+    document.getElementById("btn-refresh-finance")?.addEventListener("click", loadFinanceTab);
+    document.getElementById("finance-month-filter")?.addEventListener("change", loadFinanceTab);
+    document.getElementById("finance-role-filter")?.addEventListener("change", loadFinanceTab);
+    document.getElementById("finance-status-filter")?.addEventListener("change", loadFinanceTab);
+
+    document.getElementById("efi-webhook-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch("api/admin/payments.php", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "configure_webhook_efi",
+            webhook_base_url: document.getElementById("efi-webhook-url").value,
+          }),
+        });
+        showToast(res.message);
+        loadFinanceTab();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initTabs();
     initDashboardAndAgendaControls();
     initPaymentModal();
+    initFinanceControls();
     initBlocksForm();
     initCampaignForm();
     initTestimonialForm();

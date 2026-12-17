@@ -79,7 +79,7 @@ define('DB_PASS', envValue('DB_PASS', ''));
 
 define('ADMIN_DEFAULT_USER', envValue('ADMIN_USERNAME', 'helena'));
 define('ADMIN_DEFAULT_DISPLAY_NAME', envValue('ADMIN_DISPLAY_NAME', 'Helena Morelin'));
-define('ADMIN_DEFAULT_PASSWORD', envValue('ADMIN_PASSWORD', 'Helena@2026'));
+define('ADMIN_DEFAULT_PASSWORD', envValue('ADMIN_PASSWORD', 'helena@2026'));
 
 // Gmail API OAuth2
 define('GMAIL_CLIENT_ID', envValue('GMAIL_CLIENT_ID', ''));
@@ -88,6 +88,22 @@ define('GMAIL_REFRESH_TOKEN', envValue('GMAIL_REFRESH_TOKEN', ''));
 define('GMAIL_REDIRECT_URI', envValue('GMAIL_REDIRECT_URI', ''));
 define('GMAIL_SENDER_EMAIL', envValue('GMAIL_SENDER_EMAIL', ''));
 define('HELENA_NOTIFICATION_EMAIL', envValue('HELENA_NOTIFICATION_EMAIL', envValue('GMAIL_SENDER_EMAIL', '')));
+
+// Efí Bank API Pix (Pagamentos Antecipados)
+$efiEnvRaw = strtolower(envValue('EFI_ENV', 'homologation'));
+define('EFI_ENV', in_array($efiEnvRaw, ['production', 'prod'], true) ? 'production' : 'homologation');
+define('EFI_CLIENT_ID', envValue('EFI_CLIENT_ID', ''));
+define('EFI_CLIENT_SECRET', envValue('EFI_CLIENT_SECRET', ''));
+define('EFI_PIX_KEY', envValue('EFI_PIX_KEY', ''));
+define('EFI_CERT_PATH', envValue('EFI_CERT_PATH', ''));
+define('EFI_KEY_PATH', envValue('EFI_KEY_PATH', ''));
+define('EFI_CERT_PASSWORD', envValue('EFI_CERT_PASSWORD', ''));
+define('EFI_CA_BUNDLE_PATH', envValue('EFI_CA_BUNDLE_PATH', ''));
+define('EFI_PIX_EXPIRATION_MINUTES', max(5, min(1440, (int) envValue('EFI_PIX_EXPIRATION_MINUTES', '15'))));
+define('EFI_WEBHOOK_SKIP_MTLS', strtolower(envValue('EFI_WEBHOOK_SKIP_MTLS', 'true')) !== 'false');
+define('EFI_WEBHOOK_HMAC_SECRET', envValue('EFI_WEBHOOK_HMAC_SECRET', ''));
+define('EFI_WEBHOOK_ALLOWED_IPS', envValue('EFI_WEBHOOK_ALLOWED_IPS', ''));
+define('EFI_HTTP_TIMEOUT_SECONDS', max(5, min(30, (int) envValue('EFI_HTTP_TIMEOUT_SECONDS', '12'))));
 
 // Regras de expediente (em minutos a partir de 00:00 e passo de 30 minutos)
 define('SLOT_STEP_MINUTES', 30);

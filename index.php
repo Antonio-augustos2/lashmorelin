@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/payments/PaymentValidator.php';
 require_once __DIR__ . '/includes/seasonal_assets.php';
 
 $services = [];
@@ -87,12 +88,17 @@ $serviceImages = [
     'lash-lifting' => ['src' => 'assets/images/p9b.webp', 'alt' => 'Lash Lifting: resultado em cliente'],
 ];
 
+$depositPercent = (int) round(PaymentValidator::DEPOSIT_PERCENT);
+$remainingPercent = 100 - $depositPercent;
+
 $bootstrapData = [
     'services' => $services,
     'helenaWhatsapp' => HELENA_WHATSAPP,
     'studioAddress' => STUDIO_ADDRESS,
     'today' => date('Y-m-d'),
     'dbReady' => !$dbError,
+    'pixExpirationMinutes' => EFI_PIX_EXPIRATION_MINUTES,
+    'depositPercent' => PaymentValidator::DEPOSIT_PERCENT,
 ];
 
 $htmlSeasonAttr = '';
@@ -853,8 +859,16 @@ if ($activeTheme !== null) {
                       <strong class="discount-value" id="checkout-discount"></strong>
                     </div>
                     <div class="summary-total-row">
-                      <span>Total final</span>
+                      <span>Valor total</span>
                       <strong id="checkout-price"></strong>
+                    </div>
+                    <div class="summary-deposit-row">
+                      <span>Sinal obrigatório (20% Pix)</span>
+                      <strong id="checkout-deposit"></strong>
+                    </div>
+                    <div class="summary-remaining-row">
+                      <span>Saldo restante no atendimento (80%)</span>
+                      <strong id="checkout-remaining"></strong>
                     </div>
                   </div>
 
@@ -902,20 +916,121 @@ if ($activeTheme !== null) {
                     ></textarea>
                   </div>
 
+                  <div class="payment-choice-block" id="payment-choice-block">
+                    <div class="payment-choice-header">
+                      <span class="payment-choice-label">Sinal Obrigatório de 20% via Pix</span>
+                      <p class="payment-subpanel-desc">
+                        Para confirmar seu agendamento, é necessário realizar o pagamento antecipado de um sinal correspondente a 20% do valor total do serviço. O pagamento é realizado via Pix. O valor restante será pago durante o atendimento.
+                      </p>
+                    </div>
+
+                    <div class="deposit-breakdown-pill">
+                      <div>
+                        <span>Pagar agora (Pix <?= $depositPercent ?>%)</span>
+                        <strong id="form-deposit-highlight">R$ 0,00</strong>
+                      </div>
+                      <div>
+                        <span>No atendimento (<?= $remainingPercent ?>%)*</span>
+                        <strong id="form-remaining-highlight">R$ 0,00</strong>
+                      </div>
+                    </div>
+
+                    <p class="payment-subpanel-desc">
+                      * O saldo de 80% no atendimento pode ser pago via <strong>Pix</strong>, <strong>Cartão de crédito</strong>, <strong>Cartão de débito</strong> ou <strong>Dinheiro</strong>. Seu horário fica reservado por <strong><?= (int) EFI_PIX_EXPIRATION_MINUTES ?> minutos</strong> para pagamento do sinal.
+                    </p>
+
+                    <label class="no-refund-checkbox" for="deposit-no-refund-check">
+                      <input type="checkbox" id="deposit-no-refund-check" name="no_refund_acknowledged" required />
+                      <span>
+                        Estou ciente de que é obrigatório pagar o sinal de 20% via Pix para confirmar o horário e de que <strong>não há estorno/devolução do sinal em caso de cancelamento</strong>.
+                      </span>
+                    </label>
+                  </div>
+
                   <div class="checkout-actions">
                     <button type="button" class="btn btn-ghost" id="btn-back-to-3">&larr; Alterar horário</button>
-                    <button type="submit" class="btn btn-primary" id="btn-submit-booking">
-                      Confirmar Agendamento
+                    <button type="submit" class="btn btn-primary" id="btn-submit-booking" disabled>
+                      Gerar Pix do Sinal (<?= $depositPercent ?>%)
                     </button>
                   </div>
                 </form>
               </div>
             </div>
 
+            <div id="step4-pix-view" class="pix-payment-card" hidden>
+              <span class="eyebrow">Sinal Obrigatório (20%)</span>
+              <h3>Pagamento antecipado do sinal</h3>
+              <p class="pix-lead">Conclua o pagamento de 20% via Pix para confirmar automaticamente seu horário.</p>
+
+              <div class="pix-status-banner is-waiting" id="pix-status-banner" role="status" aria-live="polite">
+                Aguardando confirmação do pagamento do sinal...
+              </div>
+
+              <div class="pix-meta-grid">
+                <div class="pix-meta-item">
+                  <span>Reserva</span>
+                  <strong id="pix-booking-code"></strong>
+                </div>
+                <div class="pix-meta-item">
+                  <span>Sinal obrigatório (20%)</span>
+                  <strong id="pix-amount-value"></strong>
+                </div>
+                <div class="pix-meta-item">
+                  <span>Prazo de expiração</span>
+                  <strong id="pix-countdown"></strong>
+                </div>
+              </div>
+
+              <div class="pix-balance-strip">
+                <span>Valor total: <strong id="pix-total-value"></strong></span>
+                <span>Saldo restante no atendimento (80%): <strong id="pix-remaining-value"></strong></span>
+              </div>
+
+              <div id="pix-active-qr-wrap" class="pix-qr-layout">
+                <div class="pix-qr-box">
+                  <img id="pix-qrcode-img" src="" alt="QR Code Pix para pagamento do agendamento" hidden />
+                  <div id="pix-qrcode-fallback" class="pix-qr-fallback" hidden>
+                    Use o código Pix Copia e Cola ao lado no aplicativo do seu banco.
+                  </div>
+                </div>
+
+                <div class="pix-copy-col">
+                  <label for="pix-copy-paste">Pix Copia e Cola</label>
+                  <textarea id="pix-copy-paste" rows="4" readonly></textarea>
+                  <button type="button" class="btn btn-primary" id="btn-copy-pix-code">
+                    COPIAR CÓDIGO PIX
+                  </button>
+                  <p class="pix-copy-feedback" id="pix-copy-feedback" aria-live="polite"></p>
+                  <ol class="pix-instructions">
+                    <li>Abra o aplicativo do seu banco e escolha <strong>Pix</strong>.</li>
+                    <li>Escaneie o QR Code ou cole o código acima em <strong>Pix Copia e Cola</strong>.</li>
+                    <li>Não é necessário enviar comprovante: assim que o banco liquidar, esta tela confirma automaticamente.</li>
+                  </ol>
+                </div>
+              </div>
+
+              <div id="pix-expired-actions" class="pix-expired-box" hidden>
+                <p>O prazo desta cobrança Pix expirou e o código anterior foi invalidado.</p>
+                <div class="confirmation-actions">
+                  <button type="button" class="btn btn-primary" id="btn-retry-pix">
+                    Gerar novo Pix para este horário
+                  </button>
+                  <button type="button" class="btn btn-outline" id="btn-pix-choose-another-time">
+                    Escolher outro horário
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" class="text-link-btn" id="btn-cancel-pix-view">
+                Voltar e fazer outro agendamento
+              </button>
+            </div>
+
             <div id="step4-success-view" class="confirmation-card" hidden>
               <div class="confirmation-icon" aria-hidden="true">✓</div>
-              <span class="eyebrow">Reserva Confirmada</span>
-              <h3>Seu horário está reservado, <span id="confirm-client-first"></span>!</h3>
+              <span class="eyebrow" id="confirm-eyebrow">Reserva Confirmada</span>
+              <h3 id="confirm-heading">Seu horário está reservado, <span id="confirm-client-first"></span>!</h3>
+              <p class="confirmation-subtitle" id="confirm-payment-message" hidden></p>
               <p class="confirmation-code-line">
                 Código da reserva: <strong id="confirm-code"></strong>
               </p>

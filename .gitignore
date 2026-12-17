@@ -1,4 +1,9 @@
 .env
+certs/
+*.p12
+*.pem
+*.key
+*.crt
 *.log
 .DS_Store
 Thumbs.db
